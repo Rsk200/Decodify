@@ -34,7 +34,7 @@
 | **Custom Mechanics** | 4 playable Guardians with distinct physics & abilities, 18 element-reactive puzzle objects, Pip adaptive hints, and Boss Umbra |
 | **Polish & Audio** | Custom UI components, procedural pixel art, Web Audio music & per-Guardian SFX (with dialogue ducking & `M` mute), 4-layer parallax, and hit-stop |
 | **AI & Offline Mode** | Optional AI hints & dialogue via `src/ai/client.ts` with timeouts, caching, content filtering, and instant offline fallback (zero console errors) |
-| **Verification** | Passes `npm run check` locally and in GitHub Actions (5 valid levels, 44 unit tests, 5 Playwright E2E tests, clean production build) |
+| **Verification** | `npm run check` passes locally and in GitHub Actions: 5 valid levels, strict typecheck, 44 unit tests, and a production build. Five Playwright E2E scenarios are available separately through `npm run test:e2e`; they are not part of the submission gate or current deploy workflow. |
 
 ---
 
