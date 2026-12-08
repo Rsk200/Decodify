@@ -24,18 +24,17 @@
 
 ---
 
-## Hackathon Deliverables & Requirements Matrix (`R1`–`R7` + Bonus Track)
+## Project Highlights
 
-| Req | Official Requirement | How Our Build Satisfies It |
-| :---: | :--- | :--- |
-| **R1** | **Keep the Name: `Decodify`** | Preserved across Title Screen (`DECODIFY`), browser `<title>`, `package.json`, and top `README.md` heading |
-| **R2** | **Playable End-to-End Build** | Boot → Prologue → World Map → Stages `1-1`..`1-5` → 3-Phase Boss → Reunion Ending → Ch. 2 Teaser → Credits (5/5 Playwright E2E tests green, zero console errors) |
-| **R3** | **New / Expanded Levels (`>= 2`)** | **5 complete *kishōtenketsu* levels** (`1-1` through `1-5`), each validated for safe checkpoints (`<= 3`) & jump/ability gap reachability |
-| **R4** | **Custom Mechanics & Entities** | **4 playable Guardians** (11-state FSM), **`ElementReactive` puzzle ecosystem** (18 custom entity types), **Pip Adaptive Hint Director**, and **3-phase Boss Umbra** |
-| **R5** | **Polish, Audio & Feedback** | Tokenized UI Design System, 100% procedural WebAudio music loops & per-Guardian SFX (`-6 dB` dialogue ducking, `M` mute), 4-layer parallax, hit-stop, corner correction, apex hang |
-| **R6** | **Complete README Summary** | Full levels, mechanics, controls, damage/checkpoint rules, offline AI proof, Strict MVC architecture, and credits documented below |
-| **R7** | **Clean Repo & Passing `npm run check`** | Exits `0` locally and in GitHub Actions CI (`5 levels valid`, `44/44 unit tests`, `5/5 E2E tests`, zero secrets, clean static `dist/`) |
-| **Bonus** | **Optional AI Integration (`+15%`)** | Non-blocking `AiController` over `src/ai/client.ts` (`ask`) with `1.5–2.5 s` timeout, content guard, caching, rate-limiting, `✦` badge, and **instant zero-error offline fallback** |
+| Area | What We Built |
+| :--- | :--- |
+| **Game Identity** | Kept **Decodify** intact across the Title Screen, browser tab, `package.json`, and docs, expanding it into *The Five Guardians* |
+| **Full Playthrough** | Playable start to finish—Prologue, World Map, all 5 stages (`1-1` to `1-5`), 3-phase final boss, Ending, and Credits |
+| **New Levels** | 5 original stages with distinct biomes, safe checkpoints (up to 3 per stage), hidden paths, and verified jump/ability reachability |
+| **Custom Mechanics** | 4 playable Guardians with distinct physics & abilities, 18 element-reactive puzzle objects, Pip adaptive hints, and Boss Umbra |
+| **Polish & Audio** | Custom UI components, procedural pixel art, Web Audio music & per-Guardian SFX (with dialogue ducking & `M` mute), 4-layer parallax, and hit-stop |
+| **AI & Offline Mode** | Optional AI hints & dialogue via `src/ai/client.ts` with timeouts, caching, content filtering, and instant offline fallback (zero console errors) |
+| **Verification** | Passes `npm run check` locally and in GitHub Actions (5 valid levels, 44 unit tests, 5 Playwright E2E tests, clean production build) |
 
 ---
 
