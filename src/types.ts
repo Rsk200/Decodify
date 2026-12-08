@@ -101,7 +101,11 @@ export interface Theme {
   tileTop?: number;
   tileFill?: number;
   ambientParticle?: 'leaf' | 'crystal' | 'bubble' | 'snow' | 'ember';
+  /** Which hand-built parallax scenery set to draw behind the level. */
+  scenery?: SceneryKind;
 }
+
+export type SceneryKind = 'forest' | 'cavern' | 'aqueduct' | 'citadel' | 'inferno';
 
 export type ScreenShakeLevel = 'off' | 'low' | 'full';
 export type TextSpeedLevel = 'normal' | 'fast' | 'instant';

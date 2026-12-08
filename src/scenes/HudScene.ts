@@ -59,6 +59,18 @@ export class HudScene extends Phaser.Scene {
     const totalCheckpoints =
       level?.objects?.filter((o) => o.type === 'checkpoint.shrine').length ?? 0;
 
+    // Top-left & top-right glass backing plates
+    const plates = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.hud - 1);
+    plates.fillStyle(0x000000, 0.28);
+    plates.fillRoundedRect(8, 10, 196, 46, 14);
+    plates.fillRoundedRect(GAME.WIDTH - 172, 10, 164, 34, 12);
+    plates.fillStyle(UI_COLORS.bgBase, 0.62);
+    plates.fillRoundedRect(6, 6, 196, 46, 14);
+    plates.fillRoundedRect(GAME.WIDTH - 174, 9, 164, 34, 12);
+    plates.lineStyle(1, UI_COLORS.panelBorder, 0.7);
+    plates.strokeRoundedRect(6, 6, 196, 46, 14);
+    plates.strokeRoundedRect(GAME.WIDTH - 174, 9, 164, 34, 12);
+
     // Top-left: Guardian Portrait + Hearts
     this.portraitFrame = this.add
       .rectangle(30, 30, 42, 42, UI_COLORS.panel, 0.92)
@@ -135,11 +147,13 @@ export class HudScene extends Phaser.Scene {
       .on('pointerdown', () => this.pauseGame());
 
     // Bottom-left: Ability Slots with high-contrast backing plate
-    this.add
-      .rectangle(86, GAME.HEIGHT - 38, 162, 62, UI_COLORS.bgBase, 0.72)
-      .setStrokeStyle(1, UI_COLORS.panelBorder, 0.65)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud - 1);
+    const tray = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.hud - 1);
+    tray.fillStyle(0x000000, 0.28);
+    tray.fillRoundedRect(7, GAME.HEIGHT - 67, 162, 62, 14);
+    tray.fillStyle(UI_COLORS.bgBase, 0.66);
+    tray.fillRoundedRect(5, GAME.HEIGHT - 70, 162, 62, 14);
+    tray.lineStyle(1, UI_COLORS.panelBorder, 0.7);
+    tray.strokeRoundedRect(5, GAME.HEIGHT - 70, 162, 62, 14);
     this.slotPrimary = new AbilitySlot(this, 36, GAME.HEIGHT - 44);
     this.slotSecondary = new AbilitySlot(this, 86, GAME.HEIGHT - 44);
     this.slotDash = new AbilitySlot(this, 136, GAME.HEIGHT - 44);
@@ -149,15 +163,16 @@ export class HudScene extends Phaser.Scene {
     this.hintBubble = new HintBubble(this);
 
     this.toast = this.add
-      .text(GAME.WIDTH / 2, GAME.HEIGHT - 68, '', {
+      .text(GAME.WIDTH / 2, 84, '', {
         fontFamily: GAME.FONT,
-        fontSize: '15px',
+        fontSize: '14px',
         color: UI_COLORS.textHex,
-        backgroundColor: '#141228dd',
+        backgroundColor: '#141228cc',
         padding: { x: 14, y: 7 },
         align: 'center',
-        wordWrap: { width: 580 },
+        wordWrap: { width: 440 },
       })
+      .setShadow(0, 2, '#000000aa', 3)
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud + 3)

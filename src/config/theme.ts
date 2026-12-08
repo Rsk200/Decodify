@@ -2,6 +2,7 @@ import type { Theme, ThemeName } from '@/types';
 
 export const THEMES: Record<ThemeName, Theme> = {
   meadow: {
+    scenery: 'forest',
     sky: 0x20354d,
     skyBottom: 0x3b6978,
     hillFar: 0x264e58,
@@ -14,6 +15,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     ambientParticle: 'leaf',
   },
   cave: {
+    scenery: 'cavern',
     sky: 0x120f24,
     skyBottom: 0x1e183b,
     hillFar: 0x1c1738,
@@ -26,6 +28,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     ambientParticle: 'crystal',
   },
   dusk: {
+    scenery: 'inferno',
     sky: 0x2a1a3a,
     skyBottom: 0x5c2c4d,
     hillFar: 0x3d2247,
@@ -38,6 +41,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     ambientParticle: 'ember',
   },
   forest: {
+    scenery: 'forest',
     sky: 0x13262f,
     skyBottom: 0x254b4a,
     hillFar: 0x1c3d3e,
@@ -50,6 +54,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     ambientParticle: 'leaf',
   },
   cavern: {
+    scenery: 'cavern',
     sky: 0x0f0c20,
     skyBottom: 0x1b1538,
     hillFar: 0x191436,
@@ -62,6 +67,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     ambientParticle: 'crystal',
   },
   aqueduct: {
+    scenery: 'aqueduct',
     sky: 0x0d1f38,
     skyBottom: 0x184266,
     hillFar: 0x143354,
@@ -74,6 +80,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     ambientParticle: 'bubble',
   },
   citadel: {
+    scenery: 'citadel',
     sky: 0x121d38,
     skyBottom: 0x25426b,
     hillFar: 0x20375c,
@@ -86,6 +93,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     ambientParticle: 'snow',
   },
   inferno: {
+    scenery: 'inferno',
     sky: 0x1c0b14,
     skyBottom: 0x4a161e,
     hillFar: 0x33111a,

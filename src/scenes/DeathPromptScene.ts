@@ -51,10 +51,16 @@ export class DeathPromptScene extends Phaser.Scene {
       .setOrigin(0)
       .setDepth(DEPTH.overlay - 2);
     const vignette = this.add.graphics().setDepth(DEPTH.overlay - 1.5);
-    for (let i = 0; i < 6; i++) {
-      vignette.lineStyle(48, UI_COLORS.danger, 0.05);
-      vignette.strokeRect(-24 + i * 14, -24 + i * 14, GAME.WIDTH + 48 - i * 28, GAME.HEIGHT + 48 - i * 28);
-    }
+    const red = UI_COLORS.danger;
+    const e = 120;
+    vignette.fillGradientStyle(red, red, red, red, 0.28, 0.28, 0, 0);
+    vignette.fillRect(0, 0, GAME.WIDTH, e);
+    vignette.fillGradientStyle(red, red, red, red, 0, 0, 0.28, 0.28);
+    vignette.fillRect(0, GAME.HEIGHT - e, GAME.WIDTH, e);
+    vignette.fillGradientStyle(red, red, red, red, 0.22, 0, 0.22, 0);
+    vignette.fillRect(0, 0, e, GAME.HEIGHT);
+    vignette.fillGradientStyle(red, red, red, red, 0, 0.22, 0, 0.22);
+    vignette.fillRect(GAME.WIDTH - e, 0, e, GAME.HEIGHT);
 
     const panel = new Panel(this, cx, cy, 440, 330, {
       accent: UI_COLORS.danger,

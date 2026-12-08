@@ -110,6 +110,7 @@ export class LevelSelectScene extends Phaser.Scene {
       this.add.circle(115 + i * 152, 232, 96, col, 0.18);
       this.add.circle(115 + i * 152, 232, 70, col, 0.3);
     });
+    this.drawRegionIcons();
 
     // Chapter Two fog bank & silhouetted spires on far right (§6.4)
     const fog = this.add.graphics();
@@ -440,6 +441,47 @@ export class LevelSelectScene extends Phaser.Scene {
       this.padCooldownUntil = time + 300;
       router.transitionTo(this, SCENES.TITLE, undefined, 'fade', 140);
     }
+  }
+
+  /** Little scenery silhouettes for each biome region of the map. */
+  private drawRegionIcons(): void {
+    const g = this.add.graphics();
+    const base = 330;
+    // Forest: pines
+    g.fillStyle(0x3fa860, 0.55);
+    [48, 70, 160].forEach((x, k) => {
+      const h = 26 + (k % 2) * 10;
+      g.fillTriangle(x - 10, base, x, base - h, x + 10, base);
+      g.fillTriangle(x - 8, base - h * 0.45, x, base - h - 8, x + 8, base - h * 0.45);
+    });
+    // Caverns: crystals
+    g.fillStyle(0x9a6cff, 0.6);
+    [[196, 22], [206, 32], [216, 18], [312, 26], [322, 16]].forEach(([x, h]) =>
+      g.fillTriangle(x - 4, base, x, base - h, x + 4, base),
+    );
+    // Aqueduct: arches
+    g.lineStyle(5, 0x3fa9ff, 0.5);
+    [350, 390, 470].forEach((x) => {
+      g.beginPath();
+      g.arc(x, base - 8, 14, Math.PI, 0, false);
+      g.strokePath();
+      g.fillStyle(0x3fa9ff, 0.5);
+      g.fillRect(x - 16, base - 10, 4, 10);
+      g.fillRect(x + 12, base - 10, 4, 10);
+    });
+    // Citadel: ice spires
+    g.fillStyle(0xbfefff, 0.5);
+    [500, 518, 536, 636].forEach((x, k) => {
+      const h = 24 + (k % 2) * 14;
+      g.fillRect(x - 5, base - h, 10, h);
+      g.fillTriangle(x - 7, base - h, x, base - h - 14, x + 7, base - h);
+    });
+    // Inferno: volcano
+    g.fillStyle(0xff7a2f, 0.45);
+    g.fillTriangle(650, base, 690, base - 40, 730, base);
+    g.fillTriangle(744, base, 770, base - 26, 796, base);
+    g.fillStyle(0xffd36b, 0.8);
+    g.fillRect(684, base - 41, 12, 3);
   }
 
   private triggerJudgeUnlock(): void {

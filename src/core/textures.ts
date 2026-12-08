@@ -1,4 +1,17 @@
 import Phaser from 'phaser';
+import {
+  GUARDIAN_FRAME_COUNT,
+  drawGuardianPortrait,
+  drawGuardianSheet as paintGuardianSheet,
+  drawNpcSprite,
+  drawTileFill,
+  drawTileOneway,
+  drawTileTop,
+  drawUmbraPortrait,
+  drawUmbraSheet,
+  drawWalkerSheet,
+  type TileBiome,
+} from '@/core/pixelArt';
 import { seededRandom } from '@/utils/math';
 import type { CharacterId, ThemeName } from '@/types';
 
@@ -52,7 +65,7 @@ export const TEX = {
 } as const;
 
 export const HERO_FRAME_SIZE = 32;
-export const HERO_FRAME_COUNT = 8;
+export const HERO_FRAME_COUNT = GUARDIAN_FRAME_COUNT;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -114,44 +127,6 @@ export function tileKeysForTheme(theme?: ThemeName): { top: string; fill: string
     default:
       return { top: TEX.tileGrass, fill: TEX.tileDirt, oneway: TEX.tileOneway };
   }
-}
-
-function drawBiomeFill(ctx: Ctx, fillHex: string, seed: number): void {
-  ctx.fillStyle = fillHex;
-  ctx.fillRect(0, 0, 32, 32);
-  ctx.fillStyle = 'rgba(0,0,0,0.16)';
-  ctx.fillRect(0, 22, 32, 10);
-  const rand = seededRandom(seed);
-  for (let i = 0; i < 8; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.09)';
-    ctx.fillRect(Math.floor(rand() * 26) + 2, Math.floor(rand() * 22) + 6, 4, 3);
-  }
-  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(0.5, 0.5, 31, 31);
-}
-
-function drawBiomeTop(ctx: Ctx, fillHex: string, topHex: string, rimHex: string, seed: number): void {
-  drawBiomeFill(ctx, fillHex, seed);
-  ctx.fillStyle = topHex;
-  ctx.fillRect(0, 0, 32, 9);
-  ctx.fillStyle = rimHex;
-  ctx.fillRect(0, 0, 32, 3);
-  ctx.fillStyle = topHex;
-  for (let i = 0; i < 4; i++) {
-    ctx.fillRect(3 + i * 8, 9, 3, 3);
-  }
-}
-
-function drawBiomeOneway(ctx: Ctx, bodyHex: string, rimHex: string): void {
-  ctx.clearRect(0, 0, 32, 32);
-  ctx.fillStyle = bodyHex;
-  ctx.fillRect(0, 5, 32, 8);
-  ctx.fillStyle = rimHex;
-  ctx.fillRect(0, 5, 32, 3);
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.fillRect(5, 13, 4, 5);
-  ctx.fillRect(23, 13, 4, 5);
 }
 
 /* ------------------------------------------------------------------ hazards & props */
@@ -288,128 +263,6 @@ function drawGoal(ctx: Ctx): void {
   ctx.fill();
 }
 
-/* ------------------------------------------------------------------ Guardians (8 frames × 32×32) */
-
-interface GuardianStyle {
-  body: string;
-  cloak: string;
-  accent: string;
-  crest: 'hood' | 'fins' | 'horns' | 'flame';
-}
-
-const GUARDIAN_STYLES: Record<CharacterId, GuardianStyle> = {
-  arin: { body: '#37305e', cloak: '#2596be', accent: '#5ee7ff', crest: 'hood' },
-  aqua: { body: '#184e87', cloak: '#2b7fd9', accent: '#7fd8ff', crest: 'fins' },
-  frost: { body: '#3b587a', cloak: '#82b7dc', accent: '#e8fbff', crest: 'horns' },
-  ember: { body: '#591e24', cloak: '#d94e28', accent: '#ffb347', crest: 'flame' },
-};
-
-function drawGuardianSheet(ctx: Ctx, style: GuardianStyle): void {
-  for (let index = 0; index < HERO_FRAME_COUNT; index++) {
-    const ox = index * HERO_FRAME_SIZE;
-    ctx.save();
-    ctx.clearRect(ox, 0, 32, 32);
-
-    const isRun = index >= 1 && index <= 4;
-    const phase = isRun ? index - 1 : 0;
-    const bob = isRun && phase % 2 === 1 ? 1 : 0;
-    const hurt = index === 7;
-
-    let footA = 26;
-    let footB = 26;
-    let offA = -5;
-    let offB = 2;
-
-    if (isRun) {
-      const swing = [0, 3, 0, -3][phase] ?? 0;
-      const lift = [0, 1, 0, 1][phase] ?? 0;
-      offA = -5 + swing;
-      offB = 2 - swing;
-      footA = 26 - lift;
-      footB = 26 - (1 - lift);
-    } else if (index === 5) {
-      footA = 24;
-      footB = 24;
-    } else if (index === 6) {
-      offA = -7;
-      offB = 4;
-    }
-
-    // Boots
-    ctx.fillStyle = '#18142b';
-    rounded(ctx, ox + 15 + offA, footA, 6, 4, 2);
-    ctx.fill();
-    rounded(ctx, ox + 15 + offB, footB, 6, 4, 2);
-    ctx.fill();
-
-    // Cape / Cloak silhouette
-    ctx.fillStyle = style.cloak;
-    rounded(ctx, ox + 7, 13 + bob, 18, 13, 5);
-    ctx.fill();
-
-    // Torso & Head
-    ctx.fillStyle = style.body;
-    rounded(ctx, ox + 9, 7 + bob, 14, 18, 6);
-    ctx.fill();
-
-    // Unique Guardian silhouette crest (§7)
-    ctx.fillStyle = style.accent;
-    if (style.crest === 'hood') {
-      // Arin pointed explorer hood + chest crystal
-      ctx.beginPath();
-      ctx.moveTo(ox + 9, 9 + bob);
-      ctx.lineTo(ox + 16, 3 + bob);
-      ctx.lineTo(ox + 23, 9 + bob);
-      ctx.closePath();
-      ctx.fill();
-      diamond(ctx, ox + 16, 19 + bob, 2.5, 3);
-      ctx.fill();
-    } else if (style.crest === 'fins') {
-      // Aqua side hydro-fins & tide crown
-      ctx.fillRect(ox + 5, 9 + bob, 4, 5);
-      ctx.fillRect(ox + 23, 9 + bob, 4, 5);
-      circle(ctx, ox + 16, 6 + bob, 2.5);
-      ctx.fill();
-    } else if (style.crest === 'horns') {
-      // Frost crystalline horns
-      ctx.fillRect(ox + 8, 3 + bob, 3, 6);
-      ctx.fillRect(ox + 21, 3 + bob, 3, 6);
-    } else {
-      // Ember blazing plume
-      ctx.beginPath();
-      ctx.moveTo(ox + 11, 8 + bob);
-      ctx.lineTo(ox + 14, 1 + bob);
-      ctx.lineTo(ox + 17, 5 + bob);
-      ctx.lineTo(ox + 20, 2 + bob);
-      ctx.lineTo(ox + 22, 8 + bob);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Eyes
-    ctx.fillStyle = hurt ? '#ff5a6e' : '#ffffff';
-    circle(ctx, ox + 14, 12.5 + bob, 2.2);
-    ctx.fill();
-    circle(ctx, ox + 20, 12.5 + bob, 2.2);
-    ctx.fill();
-    if (!hurt) {
-      ctx.fillStyle = '#120f24';
-      circle(ctx, ox + 14.7, 12.7 + bob, 1);
-      ctx.fill();
-      circle(ctx, ox + 20.7, 12.7 + bob, 1);
-      ctx.fill();
-    }
-
-    // Crisp pixel outline
-    ctx.strokeStyle = 'rgba(12, 10, 24, 0.7)';
-    ctx.lineWidth = 1;
-    rounded(ctx, ox + 8, 7 + bob, 16, 19, 6);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-}
-
 function drawPortrait(ctx: Ctx, bg: string, accent: string, label: 'arin' | 'aqua' | 'frost' | 'ember' | 'lumen' | 'umbra' | 'pip'): void {
   ctx.clearRect(0, 0, 36, 36);
   ctx.fillStyle = bg;
@@ -468,121 +321,35 @@ function drawPortrait(ctx: Ctx, bg: string, accent: string, label: 'arin' | 'aqu
   ctx.fill();
 }
 
-function drawUmbraBossSheet(ctx: Ctx): void {
-  // 4 frames × 64×64
-  ctx.clearRect(0, 0, 256, 64);
-  for (let i = 0; i < 4; i++) {
-    const ox = i * 64;
-    const hover = i % 2 === 0 ? 0 : -3;
-    const coreGlow = i >= 2;
-
-    // Shadow mantle
-    ctx.fillStyle = '#1d1230';
-    ctx.beginPath();
-    ctx.moveTo(ox + 14, 58 + hover);
-    ctx.lineTo(ox + 22, 16 + hover);
-    ctx.lineTo(ox + 42, 16 + hover);
-    ctx.lineTo(ox + 50, 58 + hover);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = coreGlow ? '#ff5a6e' : '#7b52ab';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Iron Dark-King crown
-    ctx.fillStyle = '#ffd36b';
-    ctx.fillRect(ox + 22, 10 + hover, 20, 6);
-    ctx.fillRect(ox + 22, 5 + hover, 4, 6);
-    ctx.fillRect(ox + 30, 3 + hover, 4, 8);
-    ctx.fillRect(ox + 38, 5 + hover, 4, 6);
-
-    // Glowing eyes
-    ctx.fillStyle = '#ff5a6e';
-    circle(ctx, ox + 27, 23 + hover, 2.5);
-    ctx.fill();
-    circle(ctx, ox + 37, 23 + hover, 2.5);
-    ctx.fill();
-
-    // Exposed corrupted core
-    diamond(ctx, ox + 32, 38 + hover, 6, 8);
-    ctx.fillStyle = coreGlow ? '#5ee7ff' : '#53357a';
-    ctx.fill();
-    if (coreGlow) {
-      diamond(ctx, ox + 32, 38 + hover, 3, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-    }
-  }
-}
-
-function drawWalker(ctx: Ctx): void {
-  ctx.clearRect(0, 0, 64, 32);
-  const frame = (ox: number, squash: number, footShift: number) => {
-    const h = 18 + squash;
-    const top = 30 - h;
-    ctx.fillStyle = '#5c3b9c';
-    rounded(ctx, ox + 6, top, 20, h, 8);
-    ctx.fill();
-    ctx.strokeStyle = '#ff5a6e';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.fillStyle = '#ff5a6e';
-    circle(ctx, ox + 12, top + 8, 2.6);
-    ctx.fill();
-    circle(ctx, ox + 20, top + 8, 2.6);
-    ctx.fill();
-    ctx.fillStyle = '#2d1c52';
-    rounded(ctx, ox + 7 + footShift, 27, 7, 4, 2);
-    ctx.fill();
-    rounded(ctx, ox + 18 - footShift, 27, 7, 4, 2);
-    ctx.fill();
-  };
-  frame(0, 0, 1);
-  frame(32, 2, -1);
-}
-
-function drawNpc(ctx: Ctx): void {
-  ctx.clearRect(0, 0, 32, 32);
-  ctx.fillStyle = '#4e4487';
-  rounded(ctx, 7, 8, 18, 20, 7);
-  ctx.fill();
-  ctx.strokeStyle = '#ffd36b';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = '#ffd36b';
-  circle(ctx, 13, 16, 2.3);
-  ctx.fill();
-  circle(ctx, 19, 16, 2.3);
-  ctx.fill();
-}
-
 /* ------------------------------------------------------------------- entry */
 
+const PORTRAIT_BG: Record<CharacterId, string> = {
+  arin: '#1c2f52',
+  aqua: '#16365a',
+  frost: '#26405e',
+  ember: '#4a1c22',
+};
+const PORTRAIT_ACCENT: Record<CharacterId, string> = {
+  arin: '#5ee7ff',
+  aqua: '#3fa9ff',
+  frost: '#bfefff',
+  ember: '#ff7a2f',
+};
+
 export function createGameTextures(scene: Phaser.Scene): void {
-  // Forest / default tiles
-  makeCanvas(scene, TEX.tileDirt, 32, 32, (c) => drawBiomeFill(c, '#473127', 7));
-  makeCanvas(scene, TEX.tileGrass, 32, 32, (c) => drawBiomeTop(c, '#473127', '#45b56b', '#7be399', 7));
-  makeCanvas(scene, TEX.tileOneway, 32, 32, (c) => drawBiomeOneway(c, '#a8703e', '#e3a868'));
-
-  // Cavern tiles
-  makeCanvas(scene, 'tile-cavern-fill', 32, 32, (c) => drawBiomeFill(c, '#221d3f', 11));
-  makeCanvas(scene, 'tile-cavern-top', 32, 32, (c) => drawBiomeTop(c, '#221d3f', '#485696', '#5ee7ff', 11));
-  makeCanvas(scene, 'tile-cavern-oneway', 32, 32, (c) => drawBiomeOneway(c, '#3d4c8c', '#5ee7ff'));
-
-  // Aqueduct tiles
-  makeCanvas(scene, 'tile-aqueduct-fill', 32, 32, (c) => drawBiomeFill(c, '#1b354f', 19));
-  makeCanvas(scene, 'tile-aqueduct-top', 32, 32, (c) => drawBiomeTop(c, '#1b354f', '#357ca8', '#7fd8ff', 19));
-  makeCanvas(scene, 'tile-aqueduct-oneway', 32, 32, (c) => drawBiomeOneway(c, '#2d6891', '#7fd8ff'));
-
-  // Citadel tiles
-  makeCanvas(scene, 'tile-citadel-fill', 32, 32, (c) => drawBiomeFill(c, '#2b4263', 23));
-  makeCanvas(scene, 'tile-citadel-top', 32, 32, (c) => drawBiomeTop(c, '#2b4263', '#8ccce8', '#e6fbff', 23));
-  makeCanvas(scene, 'tile-citadel-oneway', 32, 32, (c) => drawBiomeOneway(c, '#6ba8c9', '#e6fbff'));
-
-  // Inferno tiles
-  makeCanvas(scene, 'tile-inferno-fill', 32, 32, (c) => drawBiomeFill(c, '#261219', 31));
-  makeCanvas(scene, 'tile-inferno-top', 32, 32, (c) => drawBiomeTop(c, '#261219', '#6e2c33', '#ff7a2f', 31));
-  makeCanvas(scene, 'tile-inferno-oneway', 32, 32, (c) => drawBiomeOneway(c, '#7a3329', '#ffb347'));
+  // Biome tiles (hand-pixelled per world)
+  const tileSets: Array<[TileBiome, string, string, string, number]> = [
+    ['forest', TEX.tileGrass, TEX.tileDirt, TEX.tileOneway, 7],
+    ['cavern', 'tile-cavern-top', 'tile-cavern-fill', 'tile-cavern-oneway', 11],
+    ['aqueduct', 'tile-aqueduct-top', 'tile-aqueduct-fill', 'tile-aqueduct-oneway', 19],
+    ['citadel', 'tile-citadel-top', 'tile-citadel-fill', 'tile-citadel-oneway', 23],
+    ['inferno', 'tile-inferno-top', 'tile-inferno-fill', 'tile-inferno-oneway', 31],
+  ];
+  for (const [biome, top, fillKey, oneway, seed] of tileSets) {
+    makeCanvas(scene, fillKey, 32, 32, (c) => drawTileFill(c, biome, seed));
+    makeCanvas(scene, top, 32, 32, (c) => drawTileTop(c, biome, seed));
+    makeCanvas(scene, oneway, 32, 32, (c) => drawTileOneway(c, biome));
+  }
 
   makeCanvas(scene, TEX.spike, 32, 32, drawSpike);
   makeCanvas(scene, TEX.spring, 32, 32, drawSpring);
@@ -593,8 +360,8 @@ export function createGameTextures(scene: Phaser.Scene): void {
   makeCanvas(scene, TEX.checkpointOff, 32, 48, (c) => drawCheckpoint(c, false));
   makeCanvas(scene, TEX.checkpointOn, 32, 48, (c) => drawCheckpoint(c, true));
   makeCanvas(scene, TEX.goal, 32, 96, drawGoal);
-  makeCanvas(scene, TEX.npc, 32, 32, drawNpc);
-  makeCanvas(scene, TEX.walker, 64, 32, drawWalker);
+  makeCanvas(scene, TEX.npc, 32, 32, drawNpcSprite);
+  makeCanvas(scene, TEX.walker, 64, 32, drawWalkerSheet);
 
   // Pip companion sprite
   makeCanvas(scene, TEX.pip, 20, 20, (c) => {
@@ -760,29 +527,30 @@ export function createGameTextures(scene: Phaser.Scene): void {
   });
 
   // Portraits
-  makeCanvas(scene, 'portrait-arin', 36, 36, (c) => drawPortrait(c, '#1c2642', '#5ee7ff', 'arin'));
-  makeCanvas(scene, 'portrait-aqua', 36, 36, (c) => drawPortrait(c, '#142b47', '#3fa9ff', 'aqua'));
-  makeCanvas(scene, 'portrait-frost', 36, 36, (c) => drawPortrait(c, '#1b314a', '#bfefff', 'frost'));
-  makeCanvas(scene, 'portrait-ember', 36, 36, (c) => drawPortrait(c, '#38171e', '#ff7a2f', 'ember'));
   makeCanvas(scene, 'portrait-lumen', 36, 36, (c) => drawPortrait(c, '#221d3f', '#ffd36b', 'lumen'));
-  makeCanvas(scene, 'portrait-umbra', 36, 36, (c) => drawPortrait(c, '#190e26', '#ff5a6e', 'umbra'));
   makeCanvas(scene, 'portrait-pip', 36, 36, (c) => drawPortrait(c, '#182c42', '#5ee7ff', 'pip'));
 
   // All 4 Guardian sprite strips + default 'hero' alias
   const heroWidth = HERO_FRAME_SIZE * HERO_FRAME_COUNT;
-  makeCanvas(scene, TEX.hero, heroWidth, HERO_FRAME_SIZE, (c) => drawGuardianSheet(c, GUARDIAN_STYLES.arin));
+  makeCanvas(scene, TEX.hero, heroWidth, HERO_FRAME_SIZE, (c) => paintGuardianSheet(c, 'arin'));
   addStripFrames(scene, TEX.hero, HERO_FRAME_COUNT, HERO_FRAME_SIZE);
 
   (['arin', 'aqua', 'frost', 'ember'] as CharacterId[]).forEach((id) => {
     const key = `hero-${id}`;
-    makeCanvas(scene, key, heroWidth, HERO_FRAME_SIZE, (c) => drawGuardianSheet(c, GUARDIAN_STYLES[id]));
+    makeCanvas(scene, key, heroWidth, HERO_FRAME_SIZE, (c) => paintGuardianSheet(c, id));
     addStripFrames(scene, key, HERO_FRAME_COUNT, HERO_FRAME_SIZE);
+    const sheet = scene.textures.get(key).getSourceImage() as CanvasImageSource;
+    makeCanvas(scene, `portrait-${id}`, 36, 36, (c) =>
+      drawGuardianPortrait(c, sheet, PORTRAIT_BG[id], PORTRAIT_ACCENT[id]),
+    );
   });
 
   addStripFrames(scene, TEX.walker, 2, 32);
 
-  makeCanvas(scene, TEX.umbra, 256, 64, drawUmbraBossSheet);
+  makeCanvas(scene, TEX.umbra, 256, 64, drawUmbraSheet);
   addStripFrames(scene, TEX.umbra, 4, 64);
+  const umbraSheet = scene.textures.get(TEX.umbra).getSourceImage() as CanvasImageSource;
+  makeCanvas(scene, 'portrait-umbra', 36, 36, (c) => drawUmbraPortrait(c, umbraSheet));
 }
 
 function addStripFrames(scene: Phaser.Scene, key: string, count: number, size: number): void {

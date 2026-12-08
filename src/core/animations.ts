@@ -21,7 +21,7 @@ export function registerAnimations(scene: Phaser.Scene, spec: PlayerSpec): void 
   // Per-Guardian animation sets
   for (const id of CHARACTER_ORDER) {
     const tex = CHARACTERS[id].textureKey;
-    create(scene, `${id}-idle`, framesFor(tex, [0]), 3, -1);
+    create(scene, `${id}-idle`, framesFor(tex, [0, 0, 8, 8, 0, 0, 8, 8, 0, 9]), 4, -1);
     create(scene, `${id}-run`, framesFor(tex, [1, 2, 3, 4]), 12, -1);
     create(scene, `${id}-jump`, framesFor(tex, [5]), 1, 0);
     create(scene, `${id}-fall`, framesFor(tex, [6]), 1, 0);

@@ -151,7 +151,7 @@ export class HintBubble extends Phaser.GameObjects.Container {
   private bodyText: Phaser.GameObjects.Text;
   private hideTimer?: Phaser.Time.TimerEvent;
 
-  constructor(scene: Phaser.Scene, x = GAME.WIDTH - 196, y = GAME.HEIGHT - 68) {
+  constructor(scene: Phaser.Scene, x = GAME.WIDTH - 196, y = 142) {
     super(scene, x, y);
     this.bg = scene.add
       .rectangle(0, 0, 356, 84, UI_COLORS.panel, 0.94)
