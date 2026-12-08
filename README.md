@@ -195,4 +195,4 @@ src/
 
 - **Starter Kit Baseline:** Forkship / Decode December Hackathon (`Decodify_Starter`), including `public/assets/demo-*.png` reference sheets.
 - **Art & Audio:** 100% original procedural HTML5 Canvas 2D pixel art (`src/core/textures.ts`, `src/core/background.ts`) and Web Audio API procedural synthesis (`src/views/audio/AudioView.ts`).
-- Full details in [docs/CREDITS.md](docs/CREDITS.md), [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md), [docs/TECH_PLAN.md](docs/TECH_PLAN.md), and [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md). Released under the [MIT License](LICENSE).
+- Full asset & audio credits in [docs/CREDITS.md](docs/CREDITS.md). Released under the [MIT License](LICENSE).
