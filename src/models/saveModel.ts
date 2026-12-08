@@ -69,6 +69,10 @@ export function defaultSettings(): GameSettings {
     textSpeed: 'normal',
     hintsEnabled: true,
     aiDialogue: true,
+    controlSensitivity: 1,
+    stickDeadzone: 0.3,
+    cameraSensitivity: 1,
+    deathAction: 'ask',
     bindings: defaultBindings(),
   };
 }
@@ -90,6 +94,11 @@ export function defaultSaveV2(): SaveDataV2 {
     },
     settings: defaultSettings(),
   };
+}
+
+function clampSetting(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
 }
 
 function sanitizeBest(rawBest: unknown): Record<string, BestEntry> {
@@ -201,6 +210,12 @@ export function migrateSaveData(raw: unknown): SaveDataV2 {
         ...(rawSettings.bindings ?? {}),
       },
     };
+    settings.controlSensitivity = clampSetting(settings.controlSensitivity, 0.5, 2, 1);
+    settings.stickDeadzone = clampSetting(settings.stickDeadzone, 0.05, 0.6, 0.3);
+    settings.cameraSensitivity = clampSetting(settings.cameraSensitivity, 0.5, 2, 1);
+    if (!['ask', 'checkpoint', 'restart'].includes(settings.deathAction)) {
+      settings.deathAction = 'ask';
+    }
 
     const rawStory = (
       obj.storySeen && typeof obj.storySeen === 'object' ? obj.storySeen : {}

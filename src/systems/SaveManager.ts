@@ -1,4 +1,4 @@
-import { CORRUPT_SAVE_KEY, SAVE_KEY } from '@/config/game';
+import { CORRUPT_SAVE_KEY, JUDGE_BACKUP_KEY, SAVE_KEY } from '@/config/game';
 import { CHARACTER_ORDER } from '@/models/characters';
 import {
   defaultSaveV2,
@@ -142,6 +142,73 @@ export class SaveManager {
     if (changed) this.persist();
   }
 
+  /* ------------------------------------------------------- Judge Mode */
+
+  private judgeMemoryBackup: string | null = null;
+
+  /** True while Judge Mode is on (a pre-judge progress snapshot exists). */
+  get judgeModeActive(): boolean {
+    return this.readJudgeBackup() !== null;
+  }
+
+  private readJudgeBackup(): string | null {
+    if (!this.storage) return this.judgeMemoryBackup;
+    try {
+      return this.storage.getItem(JUDGE_BACKUP_KEY) ?? this.judgeMemoryBackup;
+    } catch {
+      return this.judgeMemoryBackup;
+    }
+  }
+
+  /**
+   * Turn Judge Mode on: snapshot the player's real progress, then unlock everything.
+   * Returns false if it was already on.
+   */
+  enableJudgeMode(levelIds: string[]): boolean {
+    if (this.judgeModeActive) {
+      this.unlockAll(levelIds);
+      return false;
+    }
+    this.syncMirrors();
+    const backup = JSON.stringify(this.data);
+    this.judgeMemoryBackup = backup;
+    if (this.storage) {
+      try {
+        this.storage.setItem(JUDGE_BACKUP_KEY, backup);
+      } catch {
+        // Memory copy still lets this session turn it off.
+      }
+    }
+    this.unlockAll(levelIds);
+    return true;
+  }
+
+  /**
+   * Turn Judge Mode off: restore the progress snapshot taken when it was enabled.
+   * Settings changed in the meantime are kept. Returns false if it was not on.
+   */
+  disableJudgeMode(): boolean {
+    const raw = this.readJudgeBackup();
+    if (raw === null) return false;
+    const settings = this.data.settings;
+    try {
+      this.data = migrateSaveData(JSON.parse(raw));
+    } catch {
+      this.data = defaultSaveV2();
+    }
+    this.data.settings = settings;
+    this.judgeMemoryBackup = null;
+    if (this.storage) {
+      try {
+        this.storage.removeItem(JUDGE_BACKUP_KEY);
+      } catch {
+        // Ignore.
+      }
+    }
+    this.persist();
+    return true;
+  }
+
   isCharacterUnlocked(charId: CharacterId): boolean {
     return this.data.unlockedCharacters.includes(charId);
   }
@@ -259,6 +326,12 @@ export class SaveManager {
 
   reset(): void {
     this.data = defaultSaveV2();
+    this.judgeMemoryBackup = null;
+    try {
+      this.storage?.removeItem(JUDGE_BACKUP_KEY);
+    } catch {
+      // Ignore.
+    }
     this.persist();
   }
 }

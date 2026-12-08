@@ -6,6 +6,7 @@ import { GAME } from '@/config/game';
 import { TUNING } from '@/config/physics';
 import { BootScene, PreloadScene, TitleScene } from '@/scenes/BootScene';
 import { CreditsScene } from '@/scenes/CreditsScene';
+import { DeathPromptScene } from '@/scenes/DeathPromptScene';
 import { EndingScene } from '@/scenes/EndingScene';
 import { GameScene } from '@/scenes/GameScene';
 import { HudScene } from '@/scenes/HudScene';
@@ -49,6 +50,7 @@ const config: Phaser.Types.Core.GameConfig = {
     HudScene,
     UnlockSequenceScene,
     PauseScene,
+    DeathPromptScene,
     ResultScene,
     EndingScene,
     CreditsScene,

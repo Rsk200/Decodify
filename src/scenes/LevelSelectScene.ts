@@ -64,17 +64,51 @@ export class LevelSelectScene extends Phaser.Scene {
     audio.playMusic('title');
 
     // Deep kingdom parchment/night map backdrop
-    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase).setOrigin(0);
+    const reduced = save.settings.reducedMotion;
+    const sky = this.add.graphics();
+    sky.fillGradientStyle(0x0d0b22, 0x0d0b22, 0x1e1840, 0x1e1840, 1);
+    sky.fillRect(0, 0, GAME.WIDTH, GAME.HEIGHT);
+    for (let i = 0; i < 90; i++) {
+      sky.fillStyle(0xffffff, 0.12 + Math.random() * 0.4);
+      sky.fillCircle(Math.random() * GAME.WIDTH, Math.random() * GAME.HEIGHT, Math.random() > 0.9 ? 1.5 : 0.8);
+    }
+    if (!reduced) {
+      for (let i = 0; i < 10; i++) {
+        const tw = this.add
+          .image(Math.random() * GAME.WIDTH, Math.random() * GAME.HEIGHT, TEX.particle)
+          .setTint(i % 3 === 0 ? UI_COLORS.gold : UI_COLORS.crystalCyan)
+          .setScale(0.3)
+          .setAlpha(0.15);
+        this.tweens.add({
+          targets: tw,
+          alpha: 0.9,
+          scale: 0.55,
+          duration: 800 + Math.random() * 1500,
+          delay: Math.random() * 1800,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
     const mapBg = this.add.graphics();
-    mapBg.fillStyle(0x1b1736, 1);
-    mapBg.fillRoundedRect(28, 72, GAME.WIDTH - 56, 276, 16);
-    mapBg.lineStyle(2, UI_COLORS.panelBorder, 0.8);
-    mapBg.strokeRoundedRect(28, 72, GAME.WIDTH - 56, 276, 16);
+    mapBg.fillStyle(0x000000, 0.35);
+    mapBg.fillRoundedRect(32, 80, GAME.WIDTH - 56, 276, 18);
+    mapBg.fillStyle(0x1b1736, 0.96);
+    mapBg.fillRoundedRect(28, 72, GAME.WIDTH - 56, 276, 18);
+    mapBg.fillStyle(0x251f4a, 0.6);
+    mapBg.fillRoundedRect(28, 72, GAME.WIDTH - 56, 120, { tl: 18, tr: 18, bl: 0, br: 0 });
+    mapBg.lineStyle(6, UI_COLORS.crystalCyan, 0.08);
+    mapBg.strokeRoundedRect(26, 70, GAME.WIDTH - 52, 280, 20);
+    mapBg.lineStyle(2, UI_COLORS.panelBorder, 0.9);
+    mapBg.strokeRoundedRect(28, 72, GAME.WIDTH - 56, 276, 18);
 
     // Biome terrain tint regions across the map
     const regionColors = [0x1f4738, 0x261f4d, 0x173b5c, 0x263f61, 0x451820];
     regionColors.forEach((col, i) => {
-      this.add.circle(115 + i * 152, 232, 82, col, 0.35);
+      this.add.circle(115 + i * 152, 232, 96, col, 0.18);
+      this.add.circle(115 + i * 152, 232, 70, col, 0.3);
     });
 
     // Chapter Two fog bank & silhouetted spires on far right (§6.4)
@@ -105,8 +139,28 @@ export class LevelSelectScene extends Phaser.Scene {
       const b = NODE_POSITIONS[Math.min(i + 1, NODE_POSITIONS.length - 1)];
       const nextLevelObj = allRegisteredLevels[i + 1];
       const lit = nextLevelObj ? save.isUnlocked(nextLevelObj.id) : false;
+      if (lit) {
+        pathGfx.lineStyle(10, UI_COLORS.crystalCyan, 0.12);
+        pathGfx.lineBetween(a.x, a.y, b.x, b.y);
+      }
       pathGfx.lineStyle(lit ? 4 : 2, lit ? UI_COLORS.crystalCyan : 0x473f73, lit ? 0.88 : 0.45);
       pathGfx.lineBetween(a.x, a.y, b.x, b.y);
+
+      // Travelling sparkle along unlocked paths
+      if (lit && !reduced && (a.x !== b.x || a.y !== b.y)) {
+        const spark = this.add.image(a.x, a.y, TEX.particle).setTint(0xffffff).setScale(0.5);
+        this.tweens.add({
+          targets: spark,
+          x: b.x,
+          y: b.y,
+          duration: 1400,
+          delay: i * 260,
+          repeat: -1,
+          repeatDelay: 600,
+          ease: 'Sine.easeInOut',
+          onRepeat: () => spark.setPosition(a.x, a.y),
+        });
+      }
     }
 
     // Build level nodes
@@ -120,9 +174,33 @@ export class LevelSelectScene extends Phaser.Scene {
       const guardId = level.character ?? 'arin';
       const accent = CHARACTERS[guardId].accent;
 
+      if (unlocked) {
+        const halo = this.add.circle(pos.x, pos.y, 34, accent, 0.16);
+        if (!reduced) {
+          this.tweens.add({
+            targets: halo,
+            scale: 1.25,
+            alpha: 0.05,
+            duration: 1300 + idx * 90,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+          });
+        }
+      }
       const ring = this.add
         .circle(pos.x, pos.y, 28, 0x000000, 0)
         .setStrokeStyle(3, UI_COLORS.gold, 0);
+      if (!reduced) {
+        this.tweens.add({
+          targets: ring,
+          scale: 1.14,
+          duration: 620,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
       const circle = this.add
         .circle(pos.x, pos.y, 22, unlocked ? 0x26214a : 0x16132b, 1)
         .setStrokeStyle(2.5, unlocked ? accent : 0x4b4470, 0.95)
@@ -298,11 +376,12 @@ export class LevelSelectScene extends Phaser.Scene {
       .text(
         GAME.WIDTH / 2,
         GAME.HEIGHT - 16,
-        '← → select   ·   ENTER play   ·   TAB switch Guardian   ·   1-5 quick play   ·   U judge unlock all   ·   ESC title',
+        '← → select  ·  ENTER play  ·  TAB Guardian  ·  1-5 quick play  ·  U judge ON  ·  CTRL+U judge OFF  ·  ESC title',
         { fontFamily: GAME.MONO, fontSize: '11px', color: UI_COLORS.mutedHex },
       )
       .setOrigin(0.5);
 
+    this.buildJudgeBadge();
     this.select(0, true);
 
     if (data?.toast) {
@@ -320,7 +399,14 @@ export class LevelSelectScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-C', () => this.cycleGuardian());
     this.input.keyboard?.on('keydown-ENTER', () => this.activateSelected());
     this.input.keyboard?.on('keydown-SPACE', () => this.activateSelected());
-    this.input.keyboard?.on('keydown-U', () => this.triggerJudgeUnlock());
+    this.input.keyboard?.on('keydown-U', (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        this.disableJudgeMode();
+      } else {
+        this.triggerJudgeUnlock();
+      }
+    });
     this.input.keyboard?.on('keydown-ESC', () =>
       router.transitionTo(this, SCENES.TITLE, undefined, 'fade', 140),
     );
@@ -357,10 +443,69 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   private triggerJudgeUnlock(): void {
+    if (save.judgeModeActive) {
+      this.flashToast('Judge Mode is already ON · press CTRL+U (or click the badge) to turn it off');
+      return;
+    }
     const allIds = WORLDS.flatMap((w) => w.levels.map((l) => l.id));
-    save.unlockAll(allIds);
+    save.enableJudgeMode(allIds);
     audio.playSfx('unlock-fanfare');
-    this.scene.restart({ toast: 'Judge mode: all levels and Guardians unlocked' });
+    this.scene.restart({ toast: 'Judge mode ON: all levels and Guardians unlocked · CTRL+U to turn off' });
+  }
+
+  private disableJudgeMode(): void {
+    if (!save.disableJudgeMode()) {
+      this.flashToast('Judge Mode is already OFF · press U to turn it on');
+      return;
+    }
+    audio.playSfx('ui-back');
+    this.scene.restart({ toast: 'Judge mode OFF: your own progress is restored' });
+  }
+
+  private buildJudgeBadge(): void {
+    const on = save.judgeModeActive;
+    const x = GAME.WIDTH - 104;
+    const y = 34;
+    const w = 152;
+    const h = 30;
+    const accent = on ? UI_COLORS.gold : UI_COLORS.panelBorder;
+
+    const glow = this.add.graphics();
+    if (on) {
+      glow.fillStyle(UI_COLORS.gold, 0.18);
+      glow.fillRoundedRect(x - w / 2 - 5, y - h / 2 - 5, w + 10, h + 10, 18);
+      if (!save.settings.reducedMotion) {
+        this.tweens.add({ targets: glow, alpha: 0.35, duration: 900, yoyo: true, repeat: -1 });
+      }
+    }
+    const pill = this.add.graphics();
+    const draw = (hover: boolean) => {
+      pill.clear();
+      pill.fillStyle(on ? 0x4a3a12 : UI_COLORS.panel, hover ? 1 : 0.92);
+      pill.fillRoundedRect(x - w / 2, y - h / 2, w, h, 15);
+      pill.lineStyle(2, hover ? UI_COLORS.gold : accent, 1);
+      pill.strokeRoundedRect(x - w / 2, y - h / 2, w, h, 15);
+    };
+    draw(false);
+
+    this.add
+      .circle(x - w / 2 + 16, y, 5, on ? UI_COLORS.success : 0x5a5480)
+      .setStrokeStyle(1, 0x000000, 0.4);
+    this.add
+      .text(x + 6, y, on ? 'JUDGE MODE · ON' : 'JUDGE MODE · OFF', {
+        fontFamily: GAME.MONO,
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: on ? UI_COLORS.goldHex : UI_COLORS.mutedHex,
+      })
+      .setOrigin(0.5);
+
+    this.add
+      .zone(x, y, w, h)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerover', () => draw(true))
+      .on('pointerout', () => draw(false))
+      .on('pointerdown', () => (on ? this.disableJudgeMode() : this.triggerJudgeUnlock()));
   }
 
   private cycleGuardian(): void {

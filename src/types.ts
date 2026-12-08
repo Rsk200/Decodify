@@ -105,6 +105,8 @@ export interface Theme {
 
 export type ScreenShakeLevel = 'off' | 'low' | 'full';
 export type TextSpeedLevel = 'normal' | 'fast' | 'instant';
+/** What happens after the hero falls: ask every time, or auto-pick a respawn point. */
+export type DeathAction = 'ask' | 'checkpoint' | 'restart';
 
 export interface KeyBindings {
   left: string;
@@ -127,6 +129,14 @@ export interface GameSettings {
   textSpeed: TextSpeedLevel;
   hintsEnabled: boolean;
   aiDialogue: boolean;
+  /** Movement responsiveness multiplier (0.5 = floaty, 2.0 = twitchy). */
+  controlSensitivity: number;
+  /** Gamepad analog stick deadzone (0.05 – 0.6). */
+  stickDeadzone: number;
+  /** Camera follow speed multiplier (0.5 – 2.0). */
+  cameraSensitivity: number;
+  /** Behaviour after a death. */
+  deathAction: DeathAction;
   bindings: KeyBindings;
 }
 

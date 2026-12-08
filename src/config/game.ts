@@ -49,6 +49,7 @@ export const SCENES = {
   HUD: 'Hud',
   UNLOCK_SEQUENCE: 'UnlockSequence',
   PAUSE: 'Pause',
+  DEATH: 'DeathPrompt',
   RESULT: 'Result',
   ENDING: 'Ending',
   CREDITS: 'Credits',
@@ -57,3 +58,5 @@ export const SCENES = {
 export const SAVE_KEY = 'decodify.save.v1';
 export const CORRUPT_SAVE_KEY = 'decodify.save.corrupt.bak';
 export const TUNING_KEY = 'decodify.tuning.v1';
+/** Progress snapshot taken when Judge Mode turns on, restored when it turns off. */
+export const JUDGE_BACKUP_KEY = 'decodify.save.judgeBackup';

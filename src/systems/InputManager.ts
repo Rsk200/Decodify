@@ -142,6 +142,11 @@ class InputManager {
     this.touch = { left: false, right: false, jump: false, dash: false, primary: false };
   };
 
+  /** Analog deadzone from Settings → Gamepad Deadzone. */
+  private get deadzone(): number {
+    return save.settings.stickDeadzone ?? 0.3;
+  }
+
   private activePad(): Gamepad | null {
     if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
       return null;
@@ -166,7 +171,7 @@ class InputManager {
     const s = Boolean(pad.buttons[3]?.pressed || pad.buttons[1]?.pressed);
     const d = Boolean(pad.buttons[5]?.pressed || pad.buttons[7]?.pressed);
 
-    if (j || p || s || d || Math.abs(pad.axes[0] ?? 0) > 0.25) {
+    if (j || p || s || d || Math.abs(pad.axes[0] ?? 0) > this.deadzone) {
       this._usingGamepad = true;
     }
 
@@ -183,13 +188,13 @@ class InputManager {
 
   get left(): boolean {
     const pad = this.activePad();
-    const padLeft = Boolean(pad && ((pad.axes[0] ?? 0) < -0.3 || pad.buttons[14]?.pressed));
+    const padLeft = Boolean(pad && ((pad.axes[0] ?? 0) < -this.deadzone || pad.buttons[14]?.pressed));
     return this.touch.left || padLeft || this.keysFor('left', BASE_LEFT).some((k) => this.held.has(k));
   }
 
   get right(): boolean {
     const pad = this.activePad();
-    const padRight = Boolean(pad && ((pad.axes[0] ?? 0) > 0.3 || pad.buttons[15]?.pressed));
+    const padRight = Boolean(pad && ((pad.axes[0] ?? 0) > this.deadzone || pad.buttons[15]?.pressed));
     return (
       this.touch.right || padRight || this.keysFor('right', BASE_RIGHT).some((k) => this.held.has(k))
     );
@@ -197,13 +202,13 @@ class InputManager {
 
   get up(): boolean {
     const pad = this.activePad();
-    const padUp = Boolean(pad && ((pad.axes[1] ?? 0) < -0.35 || pad.buttons[12]?.pressed));
+    const padUp = Boolean(pad && ((pad.axes[1] ?? 0) < -(this.deadzone + 0.05) || pad.buttons[12]?.pressed));
     return padUp || this.held.has('ArrowUp') || this.held.has('KeyW');
   }
 
   get down(): boolean {
     const pad = this.activePad();
-    const padDown = Boolean(pad && ((pad.axes[1] ?? 0) > 0.35 || pad.buttons[13]?.pressed));
+    const padDown = Boolean(pad && ((pad.axes[1] ?? 0) > this.deadzone + 0.05 || pad.buttons[13]?.pressed));
     return padDown || this.keysFor('down', BASE_DOWN).some((k) => this.held.has(k));
   }
 

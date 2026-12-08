@@ -33,6 +33,7 @@ import type { Spring } from '@/entities/Spring';
 import { getLevel, nextLevel } from '@/levels/worlds';
 import { CHARACTER_ORDER } from '@/models/characters';
 import { CheckpointModel } from '@/models/checkpointModel';
+import { MAX_LIVES_CAP, STARTING_LIVES } from '@/models/lifeModel';
 import { router } from '@/routes/SceneRouter';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
@@ -138,7 +139,7 @@ export class GameScene extends Phaser.Scene {
 
     const themeName = def.theme ?? 'forest';
     const theme = resolveTheme(themeName);
-    createBackground(this, theme, (def.map[0]?.length ?? 0) * GAME.TILE_SIZE);
+    createBackground(this, theme, (def.map[0]?.length ?? 0) * GAME.TILE_SIZE, { vignette: true });
     audio.playMusic(this.musicForTheme(themeName));
 
     this.groups = {
@@ -194,7 +195,10 @@ export class GameScene extends Phaser.Scene {
 
     this.bindKeys();
 
+    const offSettings = bus.on('settings:changed', () => this.applyCameraSensitivity());
+
     this.events.once('shutdown', () => {
+      offSettings();
       this.scene.stop(SCENES.HUD);
       this.tuning?.destroy();
       this.tuning = undefined;
@@ -426,11 +430,24 @@ export class GameScene extends Phaser.Scene {
   private setupCamera(): void {
     const cam = this.cameras.main;
     cam.setBounds(0, 0, this.level.widthPx, Math.max(this.level.heightPx, GAME.HEIGHT));
-    cam.startFollow(this.player, true, TUNING.cameraLerp, TUNING.cameraLerp);
+    const lerp = this.cameraLerpValue();
+    cam.startFollow(this.player, true, lerp, lerp);
     cam.setDeadzone(120, 84);
     if (!save.settings.reducedMotion) {
       cam.fadeIn(180, 20, 18, 40);
     }
+  }
+
+  /** Camera follow speed scaled by Settings → Camera Sensitivity. */
+  private cameraLerpValue(): number {
+    const sens = save.settings.cameraSensitivity ?? 1;
+    return Phaser.Math.Clamp(TUNING.cameraLerp * sens, 0.02, 1);
+  }
+
+  private applyCameraSensitivity(): void {
+    if (!this.cameras?.main) return;
+    const lerp = this.cameraLerpValue();
+    this.cameras.main.setLerp(lerp, lerp);
   }
 
   private updateCameraLookAhead(): void {
@@ -649,8 +666,10 @@ export class GameScene extends Phaser.Scene {
     if (outcome.isGameOver) {
       this.checkpoints.recordDeath();
       this.dying = true;
+      const deathX = this.player.x;
+      const deathY = this.player.y;
       this.player.kill();
-      this.gameOver();
+      this.time.delayedCall(620, () => this.handleDeath(true, deathX, deathY, now));
     }
   }
 
@@ -676,28 +695,72 @@ export class GameScene extends Phaser.Scene {
     const outcome = gameState.applyHazardDamage('lethal', false);
     this.checkpoints.recordDeath();
 
-    this.time.delayedCall(580, () => {
-      if (outcome.isGameOver) {
-        this.gameOver();
-        return;
-      }
-      // Safe in-place respawn at last activated checkpoint (§10.3):
-      // resets cooldowns, temporary ice blocks, rising lava, and flushes input without wiping crystals!
-      this.dying = false;
-      this.clearIceBlocks();
-      this.clearHazardProjectiles();
-      this.lavaPools.forEach((l) => l.resetLava());
-
-      const tile = this.checkpoints.respawnTile();
-      const worldPos = this.level.tileToWorld(tile.x, tile.y);
-      this.player.respawnAt(worldPos.x, worldPos.y, this.time.now);
-      this.hintDirector.onPlayerDeath(deathX, deathY, nowMs);
-    });
+    this.time.delayedCall(580, () =>
+      this.handleDeath(outcome.isGameOver, deathX, deathY, nowMs),
+    );
   }
 
-  private gameOver(): void {
+  /**
+   * After every death the player chooses (or Settings → On Death auto-picks):
+   * respawn at the last lit Checkpoint Shrine, or restart the stage from the beginning.
+   */
+  private handleDeath(outOfHearts: boolean, deathX: number, deathY: number, nowMs: number): void {
     if (this.finished) return;
-    this.time.delayedCall(220, () => this.finishRun('gameover'));
+    this.hintDirector.onPlayerDeath(deathX, deathY, nowMs);
+
+    const action = save.settings.deathAction ?? 'ask';
+    if (action === 'checkpoint') {
+      this.respawnFromCheckpoint(outOfHearts);
+      return;
+    }
+    if (action === 'restart') {
+      this.restartFromBeginning();
+      return;
+    }
+
+    this.scene.pause();
+    this.scene.launch(SCENES.DEATH, {
+      outOfHearts,
+      lives: gameState.lives,
+      checkpointIndex: this.checkpoints.currentIndex,
+      totalCheckpoints: this.checkpoints.total,
+    });
+    this.scene.bringToTop(SCENES.DEATH);
+  }
+
+  /** Respawn in place at the last activated checkpoint (or the stage start), keeping crystals. */
+  respawnFromCheckpoint(refillHearts: boolean): void {
+    if (this.finished) return;
+    if (refillHearts || gameState.lives <= 0) {
+      gameState.lives = STARTING_LIVES;
+      bus.emit('lives:changed', { lives: gameState.lives, maxLives: MAX_LIVES_CAP, delta: 0 });
+    }
+    // Safe in-place respawn (§10.3): resets cooldowns, temporary ice blocks, rising lava,
+    // and flushes input without wiping crystals.
+    this.dying = false;
+    this.clearIceBlocks();
+    this.clearHazardProjectiles();
+    this.lavaPools.forEach((l) => l.resetLava());
+
+    const tile = this.checkpoints.respawnTile();
+    const worldPos = this.level.tileToWorld(tile.x, tile.y);
+    this.player.respawnAt(worldPos.x, worldPos.y, this.time.now);
+    if (!save.settings.reducedMotion) {
+      this.cameras.main.flash(140, 94, 231, 255);
+    }
+  }
+
+  /** Restart the current stage from its very beginning with full hearts. */
+  restartFromBeginning(): void {
+    gameState.startLevel(this.levelDef.id, this.player.characterId);
+    this.scene.restart({ levelId: this.levelDef.id, characterId: this.player.characterId });
+  }
+
+  /** Leave the stage after a death and return to the World Map. */
+  quitToWorldMap(): void {
+    gameState.reset();
+    this.scene.stop(SCENES.HUD);
+    router.transitionTo(this, SCENES.LEVEL_SELECT, undefined, 'fade', 130);
   }
 
   completeLevelWithGuardianUnlock(guardian: Exclude<CharacterId, 'arin'>): void {

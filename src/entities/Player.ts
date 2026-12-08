@@ -173,6 +173,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** Safe checkpoint respawn (§10.3): resets cooldowns, buffs, velocity, and grants 1.0 s i-frames. */
   respawnAt(x: number, y: number, time: number): void {
+    // Stop the death float-away tween (it can still be mid-flight if the scene was paused
+    // for the death prompt) — otherwise it drags the respawned hero back into the pit.
+    this.scene.tweens.killTweensOf(this);
     this.dead = false;
     this.fsmState = 'respawn';
     this.setAlpha(1);
@@ -267,7 +270,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const speedCap = this.inWater && this.characterId !== 'aqua' ? mov.runSpeed * 0.72 : mov.runSpeed;
     const targetVx = dir * speedCap + this.externalPushX;
 
-    let accel = onGround ? (dir !== 0 ? mov.accel : mov.decel) : mov.airAccel;
+    // Player-adjustable control sensitivity (Settings → Control Sensitivity)
+    const sens = save.settings.controlSensitivity ?? 1;
+    let accel = (onGround ? (dir !== 0 ? mov.accel : mov.decel) : mov.airAccel) * sens;
     if (onGround && this.onIceFloor && dir === 0) {
       // Slippery ice floor momentum; Frost handles ice with controlled skate glide
       accel = this.characterId === 'frost' ? 900 : 480;

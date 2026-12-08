@@ -5,11 +5,22 @@ import { defaultBindings } from '@/models/saveModel';
 import { router } from '@/routes/SceneRouter';
 import { formatKeyGlyph, input } from '@/systems/InputManager';
 import { save } from '@/systems/SaveManager';
-import type { KeyBindings, ScreenShakeLevel, TextSpeedLevel } from '@/types';
+import type { DeathAction, KeyBindings, ScreenShakeLevel, TextSpeedLevel } from '@/types';
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
 import { Panel } from '@/views/ui/components/Panel';
 import { UI_COLORS } from '@/views/ui/theme';
+
+const ROW_Y0 = 80;
+const ROW_H = 23;
+
+/** Renders a numeric setting as a compact slider: `▰▰▰▰▱▱▱▱  80%`. */
+function sliderText(value: number, min: number, max: number, label: string): string {
+  const slots = 10;
+  const filled = Math.round(((value - min) / (max - min)) * slots);
+  const bar = '▰'.repeat(Math.max(0, Math.min(slots, filled))) + '▱'.repeat(Math.max(0, slots - filled));
+  return `◀ ${bar} ${label.padStart(5)} ▶`;
+}
 
 interface SettingRow {
   label: string;
@@ -29,6 +40,7 @@ export class SettingsScene extends Phaser.Scene {
   private awaitingRebind: keyof KeyBindings | null = null;
   private returnTo: string = SCENES.TITLE;
   private overlayOnPause = false;
+  private rowHighlight?: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super(SCENES.SETTINGS);
@@ -39,6 +51,7 @@ export class SettingsScene extends Phaser.Scene {
     this.overlayOnPause = Boolean(data?.overlayOnPause);
     this.selectedIndex = 0;
     this.awaitingRebind = null;
+    this.rowTexts = [];
 
     this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase, 0.96).setOrigin(0);
     new Panel(this, GAME.WIDTH / 2, GAME.HEIGHT / 2 - 8, 760, 456, {
@@ -48,12 +61,16 @@ export class SettingsScene extends Phaser.Scene {
 
     this.buildRows();
 
+    this.rowHighlight = this.add
+      .rectangle(GAME.WIDTH / 2, ROW_Y0, 690, ROW_H - 2, UI_COLORS.crystalCyan, 0.1)
+      .setStrokeStyle(1, UI_COLORS.gold, 0.55);
+
     this.rows.forEach((row, idx) => {
-      const y = 92 + idx * 31;
+      const y = ROW_Y0 + idx * ROW_H;
       const name = this.add
-        .text(160, y, row.label, {
+        .text(150, y, row.label, {
           fontFamily: GAME.FONT,
-          fontSize: '15px',
+          fontSize: '14px',
           color: UI_COLORS.textHex,
         })
         .setOrigin(0, 0.5)
@@ -66,16 +83,19 @@ export class SettingsScene extends Phaser.Scene {
         });
 
       const val = this.add
-        .text(800, y, row.getValueText(), {
+        .text(812, y, row.getValueText(), {
           fontFamily: GAME.MONO,
-          fontSize: '14px',
+          fontSize: '13px',
           color: UI_COLORS.crystalCyanHex,
         })
         .setOrigin(1, 0.5)
         .setInteractive({ useHandCursor: true })
-        .on('pointerdown', () => {
+        .on('pointerover', () => this.selectRow(idx))
+        .on('pointerdown', (pointer: Phaser.Input.Pointer) => {
           this.selectRow(idx);
-          row.onAdjust(1);
+          // Click the left half of a value to decrease, right half to increase
+          const mid = val.x - val.width / 2;
+          row.onAdjust(pointer.x < mid ? -1 : 1);
           this.refreshAll();
         });
 
@@ -144,7 +164,27 @@ export class SettingsScene extends Phaser.Scene {
       bus.emit('settings:changed', { settings: updated });
     };
 
+    const stepNum = (
+      key: 'controlSensitivity' | 'cameraSensitivity' | 'stickDeadzone',
+      dir: -1 | 1,
+      step: number,
+      min: number,
+      max: number,
+    ) => {
+      const raw = save.settings[key] + dir * step;
+      const next = Math.round(Math.max(min, Math.min(max, raw)) * 100) / 100;
+      const updated = save.updateSettings({ [key]: next });
+      audio.playSfx('ui-hover');
+      bus.emit('settings:changed', { settings: updated });
+    };
+
     const shakes: ScreenShakeLevel[] = ['off', 'low', 'full'];
+    const deathActions: DeathAction[] = ['ask', 'checkpoint', 'restart'];
+    const deathLabel: Record<DeathAction, string> = {
+      ask: 'ASK EVERY TIME',
+      checkpoint: 'LAST CHECKPOINT',
+      restart: 'FROM BEGINNING',
+    };
     const speeds: TextSpeedLevel[] = ['normal', 'fast', 'instant'];
 
     const rebindRow = (label: string, actionKey: keyof KeyBindings): SettingRow => ({
@@ -171,18 +211,46 @@ export class SettingsScene extends Phaser.Scene {
     this.rows = [
       {
         label: 'Master Volume',
-        getValueText: () => `${Math.round(save.settings.masterVolume * 100)}%`,
+        getValueText: () => sliderText(save.settings.masterVolume, 0, 1, `${Math.round(save.settings.masterVolume * 100)}%`),
         onAdjust: (d) => stepVol('masterVolume', d),
       },
       {
         label: 'Music Volume',
-        getValueText: () => `${Math.round(save.settings.musicVolume * 100)}%`,
+        getValueText: () => sliderText(save.settings.musicVolume, 0, 1, `${Math.round(save.settings.musicVolume * 100)}%`),
         onAdjust: (d) => stepVol('musicVolume', d),
       },
       {
         label: 'SFX Volume',
-        getValueText: () => `${Math.round(save.settings.sfxVolume * 100)}%`,
+        getValueText: () => sliderText(save.settings.sfxVolume, 0, 1, `${Math.round(save.settings.sfxVolume * 100)}%`),
         onAdjust: (d) => stepVol('sfxVolume', d),
+      },
+      {
+        label: 'Control Sensitivity',
+        getValueText: () =>
+          sliderText(save.settings.controlSensitivity, 0.5, 2, `${save.settings.controlSensitivity.toFixed(1)}×`),
+        onAdjust: (d) => stepNum('controlSensitivity', d, 0.1, 0.5, 2),
+      },
+      {
+        label: 'Camera Sensitivity',
+        getValueText: () =>
+          sliderText(save.settings.cameraSensitivity, 0.5, 2, `${save.settings.cameraSensitivity.toFixed(1)}×`),
+        onAdjust: (d) => stepNum('cameraSensitivity', d, 0.1, 0.5, 2),
+      },
+      {
+        label: 'Gamepad Stick Deadzone',
+        getValueText: () =>
+          sliderText(save.settings.stickDeadzone, 0.05, 0.6, `${Math.round(save.settings.stickDeadzone * 100)}%`),
+        onAdjust: (d) => stepNum('stickDeadzone', d, 0.05, 0.05, 0.6),
+      },
+      {
+        label: 'On Death, Respawn At',
+        getValueText: () => `< ${deathLabel[save.settings.deathAction] ?? 'ASK EVERY TIME'} >`,
+        onAdjust: (d) => {
+          const cur = deathActions.indexOf(save.settings.deathAction);
+          const idx = (Math.max(0, cur) + d + deathActions.length) % deathActions.length;
+          const updated = save.updateSettings({ deathAction: deathActions[idx] });
+          bus.emit('settings:changed', { settings: updated });
+        },
       },
       {
         label: 'Screen Shake',
@@ -257,6 +325,7 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private refreshAll(): void {
+    this.rowHighlight?.setY(ROW_Y0 + this.selectedIndex * ROW_H);
     this.rowTexts.forEach((pair, idx) => {
       const active = idx === this.selectedIndex;
       pair.name

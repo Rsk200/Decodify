@@ -106,7 +106,9 @@ All menus and gameplay support Keyboard, Mouse, Touch, and Standard HTML5 Gamepa
 | **Pause / Settings** | `Esc` or `P` | `Start` | Resume, Restart Checkpoint, Settings, World Map |
 | **Restart Checkpoint** | `R` (press `R` twice on Title to erase save) | — | Respawns at last lit Checkpoint Shrine |
 | **Live Physics Panel** | `~` (backtick) | — | Live-edit gravity, apex hang, coyote, corner nudge |
-| **Judge Unlock All** | `U` (on World Map) | — | Unlocks all stages, Guardians, and abilities |
+| **Judge Mode ON** | `U` (on World Map) or click the badge | — | Unlocks all stages, Guardians, and abilities |
+| **Judge Mode OFF** | `Ctrl+U` (on World Map) or click the badge | — | Restores your own progress from before Judge Mode |
+| **After a death** | `Enter`/`C` checkpoint · `R` restart · `Esc` map | (A) / (Y) / (B) | Respawn at the last checkpoint or restart the stage (Settings → *On Death* can auto-pick) |
 
 ---
 
