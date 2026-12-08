@@ -1,0 +1,280 @@
+import Phaser from 'phaser';
+import { GAME, SCENES } from '@/config/game';
+import { bus } from '@/core/EventBus';
+import { defaultBindings } from '@/models/saveModel';
+import { router } from '@/routes/SceneRouter';
+import { formatKeyGlyph, input } from '@/systems/InputManager';
+import { save } from '@/systems/SaveManager';
+import type { KeyBindings, ScreenShakeLevel, TextSpeedLevel } from '@/types';
+import { Button } from '@/ui/Button';
+import { audio } from '@/views/audio/AudioView';
+import { Panel } from '@/views/ui/components/Panel';
+import { UI_COLORS } from '@/views/ui/theme';
+
+interface SettingRow {
+  label: string;
+  getValueText: () => string;
+  onAdjust: (dir: -1 | 1) => void;
+}
+
+/**
+ * Settings & Accessibility Scene (§5.3):
+ * Master/Music/SFX volume, screen shake, reduced motion, colour-blind hazard outlines,
+ * text speed, adaptive Pip hints, AI dialogue toggle, and live key rebinding.
+ */
+export class SettingsScene extends Phaser.Scene {
+  private rows: SettingRow[] = [];
+  private rowTexts: Array<{ name: Phaser.GameObjects.Text; val: Phaser.GameObjects.Text }> = [];
+  private selectedIndex = 0;
+  private awaitingRebind: keyof KeyBindings | null = null;
+  private returnTo: string = SCENES.TITLE;
+  private overlayOnPause = false;
+
+  constructor() {
+    super(SCENES.SETTINGS);
+  }
+
+  create(data?: { returnTo?: string; overlayOnPause?: boolean }): void {
+    this.returnTo = data?.returnTo ?? SCENES.TITLE;
+    this.overlayOnPause = Boolean(data?.overlayOnPause);
+    this.selectedIndex = 0;
+    this.awaitingRebind = null;
+
+    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase, 0.96).setOrigin(0);
+    new Panel(this, GAME.WIDTH / 2, GAME.HEIGHT / 2 - 8, 760, 456, {
+      accent: UI_COLORS.crystalCyan,
+      title: 'SETTINGS · ACCESSIBILITY · CONTROLS',
+    });
+
+    this.buildRows();
+
+    this.rows.forEach((row, idx) => {
+      const y = 92 + idx * 31;
+      const name = this.add
+        .text(160, y, row.label, {
+          fontFamily: GAME.FONT,
+          fontSize: '15px',
+          color: UI_COLORS.textHex,
+        })
+        .setOrigin(0, 0.5)
+        .setInteractive({ useHandCursor: true })
+        .on('pointerover', () => this.selectRow(idx))
+        .on('pointerdown', () => {
+          this.selectRow(idx);
+          row.onAdjust(1);
+          this.refreshAll();
+        });
+
+      const val = this.add
+        .text(800, y, row.getValueText(), {
+          fontFamily: GAME.MONO,
+          fontSize: '14px',
+          color: UI_COLORS.crystalCyanHex,
+        })
+        .setOrigin(1, 0.5)
+        .setInteractive({ useHandCursor: true })
+        .on('pointerdown', () => {
+          this.selectRow(idx);
+          row.onAdjust(1);
+          this.refreshAll();
+        });
+
+      this.rowTexts.push({ name, val });
+    });
+
+    new Button(this, GAME.WIDTH / 2 - 140, GAME.HEIGHT - 34, 'Reset Bindings', {
+      width: 196,
+      height: 36,
+      onClick: () => {
+        const updated = save.updateSettings({ bindings: defaultBindings() });
+        bus.emit('settings:changed', { settings: updated });
+        this.refreshAll();
+      },
+    });
+
+    new Button(this, GAME.WIDTH / 2 + 140, GAME.HEIGHT - 34, 'Back (ESC)', {
+      width: 196,
+      height: 36,
+      primary: true,
+      onClick: () => this.closeSettings(),
+    });
+
+    this.selectRow(0);
+
+    this.input.keyboard?.on('keydown-UP', () => {
+      if (!this.awaitingRebind) this.selectRow(this.selectedIndex - 1);
+    });
+    this.input.keyboard?.on('keydown-W', () => {
+      if (!this.awaitingRebind) this.selectRow(this.selectedIndex - 1);
+    });
+    this.input.keyboard?.on('keydown-DOWN', () => {
+      if (!this.awaitingRebind) this.selectRow(this.selectedIndex + 1);
+    });
+    this.input.keyboard?.on('keydown-S', () => {
+      if (!this.awaitingRebind) this.selectRow(this.selectedIndex + 1);
+    });
+    this.input.keyboard?.on('keydown-LEFT', () => this.adjustSelected(-1));
+    this.input.keyboard?.on('keydown-A', () => this.adjustSelected(-1));
+    this.input.keyboard?.on('keydown-RIGHT', () => this.adjustSelected(1));
+    this.input.keyboard?.on('keydown-D', () => this.adjustSelected(1));
+    this.input.keyboard?.on('keydown-ENTER', () => this.adjustSelected(1));
+    this.input.keyboard?.on('keydown-SPACE', () => this.adjustSelected(1));
+    this.input.keyboard?.on('keydown-ESC', () => {
+      if (this.awaitingRebind) {
+        input.cancelKeyCapture();
+        this.awaitingRebind = null;
+        this.refreshAll();
+      } else {
+        this.closeSettings();
+      }
+    });
+
+    this.events.once('shutdown', () => {
+      input.cancelKeyCapture();
+      this.rowTexts = [];
+    });
+  }
+
+  private buildRows(): void {
+    const stepVol = (key: 'masterVolume' | 'musicVolume' | 'sfxVolume', dir: -1 | 1) => {
+      const next = Math.round(Math.max(0, Math.min(1, save.settings[key] + dir * 0.1)) * 10) / 10;
+      const updated = save.updateSettings({ [key]: next, muted: false });
+      audio.applyVolumes();
+      audio.playSfx('ui-hover');
+      bus.emit('settings:changed', { settings: updated });
+    };
+
+    const shakes: ScreenShakeLevel[] = ['off', 'low', 'full'];
+    const speeds: TextSpeedLevel[] = ['normal', 'fast', 'instant'];
+
+    const rebindRow = (label: string, actionKey: keyof KeyBindings): SettingRow => ({
+      label,
+      getValueText: () =>
+        this.awaitingRebind === actionKey
+          ? '[ Press any key… ]'
+          : `[ ${formatKeyGlyph(save.settings.bindings[actionKey])} ]`,
+      onAdjust: () => {
+        this.awaitingRebind = actionKey;
+        this.refreshAll();
+        input.captureNextKey((code) => {
+          const updated = save.updateSettings({
+            bindings: { ...save.settings.bindings, [actionKey]: code },
+          });
+          this.awaitingRebind = null;
+          audio.playSfx('ui-confirm');
+          bus.emit('settings:changed', { settings: updated });
+          this.refreshAll();
+        });
+      },
+    });
+
+    this.rows = [
+      {
+        label: 'Master Volume',
+        getValueText: () => `${Math.round(save.settings.masterVolume * 100)}%`,
+        onAdjust: (d) => stepVol('masterVolume', d),
+      },
+      {
+        label: 'Music Volume',
+        getValueText: () => `${Math.round(save.settings.musicVolume * 100)}%`,
+        onAdjust: (d) => stepVol('musicVolume', d),
+      },
+      {
+        label: 'SFX Volume',
+        getValueText: () => `${Math.round(save.settings.sfxVolume * 100)}%`,
+        onAdjust: (d) => stepVol('sfxVolume', d),
+      },
+      {
+        label: 'Screen Shake',
+        getValueText: () => `< ${save.settings.screenShake.toUpperCase()} >`,
+        onAdjust: (d) => {
+          const idx = (shakes.indexOf(save.settings.screenShake) + d + shakes.length) % shakes.length;
+          const updated = save.updateSettings({ screenShake: shakes[idx] });
+          bus.emit('settings:changed', { settings: updated });
+        },
+      },
+      {
+        label: 'Reduced Motion',
+        getValueText: () => (save.settings.reducedMotion ? 'ON' : 'OFF'),
+        onAdjust: () => {
+          const updated = save.updateSettings({ reducedMotion: !save.settings.reducedMotion });
+          bus.emit('settings:changed', { settings: updated });
+        },
+      },
+      {
+        label: 'Colour-Blind Hazard Outlines',
+        getValueText: () => (save.settings.colorBlindOutlines ? 'ON' : 'OFF'),
+        onAdjust: () => {
+          const updated = save.updateSettings({
+            colorBlindOutlines: !save.settings.colorBlindOutlines,
+          });
+          bus.emit('settings:changed', { settings: updated });
+        },
+      },
+      {
+        label: 'Dialogue Text Speed',
+        getValueText: () => `< ${save.settings.textSpeed.toUpperCase()} >`,
+        onAdjust: (d) => {
+          const idx = (speeds.indexOf(save.settings.textSpeed) + d + speeds.length) % speeds.length;
+          const updated = save.updateSettings({ textSpeed: speeds[idx] });
+          bus.emit('settings:changed', { settings: updated });
+        },
+      },
+      {
+        label: 'Adaptive Pip Hints',
+        getValueText: () => (save.settings.hintsEnabled ? 'ON' : 'OFF'),
+        onAdjust: () => {
+          const updated = save.updateSettings({ hintsEnabled: !save.settings.hintsEnabled });
+          bus.emit('settings:changed', { settings: updated });
+        },
+      },
+      {
+        label: 'AI Dialogue & Hints (✦)',
+        getValueText: () => (save.settings.aiDialogue ? 'ON' : 'OFF'),
+        onAdjust: () => {
+          const updated = save.updateSettings({ aiDialogue: !save.settings.aiDialogue });
+          bus.emit('settings:changed', { settings: updated });
+        },
+      },
+      rebindRow('Rebind: Jump', 'jump'),
+      rebindRow('Rebind: Primary Ability', 'primary'),
+      rebindRow('Rebind: Secondary Ability', 'secondary'),
+      rebindRow('Rebind: Dash', 'dash'),
+    ];
+  }
+
+  private selectRow(idx: number): void {
+    if (this.rows.length === 0) return;
+    this.selectedIndex = (idx + this.rows.length) % this.rows.length;
+    this.refreshAll();
+  }
+
+  private adjustSelected(dir: -1 | 1): void {
+    if (this.awaitingRebind) return;
+    audio.playSfx('ui-confirm');
+    this.rows[this.selectedIndex]?.onAdjust(dir);
+    this.refreshAll();
+  }
+
+  private refreshAll(): void {
+    this.rowTexts.forEach((pair, idx) => {
+      const active = idx === this.selectedIndex;
+      pair.name
+        .setText(`${active ? '▶ ' : '  '}${this.rows[idx].label}`)
+        .setColor(active ? UI_COLORS.goldHex : UI_COLORS.textHex);
+      pair.val
+        .setText(this.rows[idx].getValueText())
+        .setColor(active ? UI_COLORS.goldHex : UI_COLORS.crystalCyanHex);
+    });
+  }
+
+  private closeSettings(): void {
+    audio.playSfx('ui-back');
+    if (this.overlayOnPause) {
+      this.scene.stop();
+      this.scene.resume(SCENES.PAUSE);
+      return;
+    }
+    router.transitionTo(this, this.returnTo, undefined, 'fade', 130);
+  }
+}

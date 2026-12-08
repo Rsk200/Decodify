@@ -1,0 +1,519 @@
+import Phaser from 'phaser';
+import { GAME, SCENES } from '@/config/game';
+import { aiController } from '@/controllers/AiController';
+import { TEX } from '@/core/textures';
+import { WORLDS } from '@/levels/worlds';
+import { CHARACTERS, CHARACTER_ORDER } from '@/models/characters';
+import { WORLD_MAP_CH2_WHISPER } from '@/models/dialogue';
+import { router } from '@/routes/SceneRouter';
+import { gameState } from '@/systems/GameState';
+import { save } from '@/systems/SaveManager';
+import type { CharacterId, LevelDef } from '@/types';
+import { Button } from '@/ui/Button';
+import { audio } from '@/views/audio/AudioView';
+import { Panel } from '@/views/ui/components/Panel';
+import { UI_COLORS } from '@/views/ui/theme';
+
+interface MapNode {
+  kind: 'level' | 'chapter2';
+  level?: LevelDef;
+  x: number;
+  y: number;
+  unlocked: boolean;
+  completed: boolean;
+  circle: Phaser.GameObjects.Arc;
+  ring: Phaser.GameObjects.Arc;
+}
+
+const NODE_POSITIONS: Array<{ x: number; y: number }> = [
+  { x: 112, y: 274 },
+  { x: 256, y: 204 },
+  { x: 412, y: 282 },
+  { x: 568, y: 196 },
+  { x: 724, y: 266 },
+  { x: 862, y: 214 }, // Chapter Two Sealed Fog Node
+];
+
+/**
+ * World Map Scene (`SCENES.LEVEL_SELECT` — §6.4):
+ * Hand-composed realm map (Forest -> Caverns -> Aqueduct -> Citadel -> Inferno -> Chapter Two Fog),
+ * walking Arin avatar, level stats info card, Guardian selector, Chapter Two teaser whisper,
+ * and the non-negotiable `U` Judge Shortcut.
+ */
+export class LevelSelectScene extends Phaser.Scene {
+  private nodes: MapNode[] = [];
+  private selected = 0;
+  private avatar!: Phaser.GameObjects.Sprite;
+  private infoTitle!: Phaser.GameObjects.Text;
+  private infoMeta!: Phaser.GameObjects.Text;
+  private infoBanter!: Phaser.GameObjects.Text;
+  private infoPortrait!: Phaser.GameObjects.Image;
+  private toastText!: Phaser.GameObjects.Text;
+  private whisperIndex = 0;
+  private chosenCharacter: CharacterId | null = null;
+  private padCooldownUntil = 0;
+
+  constructor() {
+    super(SCENES.LEVEL_SELECT);
+  }
+
+  create(data?: { toast?: string }): void {
+    this.nodes = [];
+    this.chosenCharacter = null;
+    router.revealIn(this, 120);
+    audio.playMusic('title');
+
+    // Deep kingdom parchment/night map backdrop
+    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase).setOrigin(0);
+    const mapBg = this.add.graphics();
+    mapBg.fillStyle(0x1b1736, 1);
+    mapBg.fillRoundedRect(28, 72, GAME.WIDTH - 56, 276, 16);
+    mapBg.lineStyle(2, UI_COLORS.panelBorder, 0.8);
+    mapBg.strokeRoundedRect(28, 72, GAME.WIDTH - 56, 276, 16);
+
+    // Biome terrain tint regions across the map
+    const regionColors = [0x1f4738, 0x261f4d, 0x173b5c, 0x263f61, 0x451820];
+    regionColors.forEach((col, i) => {
+      this.add.circle(115 + i * 152, 232, 82, col, 0.35);
+    });
+
+    // Chapter Two fog bank & silhouetted spires on far right (§6.4)
+    const fog = this.add.graphics();
+    fog.fillStyle(0x2a2447, 0.82);
+    fog.fillRoundedRect(796, 82, 130, 256, 12);
+    fog.fillStyle(0x120f24, 0.9);
+    fog.fillTriangle(828, 255, 846, 132, 864, 255);
+    fog.fillTriangle(860, 255, 882, 114, 904, 255);
+
+    this.add
+      .text(GAME.WIDTH / 2, 34, 'KINGDOM OF THE CRYSTAL CORE', {
+        fontFamily: GAME.DISPLAY_FONT,
+        fontSize: '28px',
+        fontStyle: 'bold',
+        color: UI_COLORS.textHex,
+        stroke: '#0b0917',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5);
+
+    const allRegisteredLevels = WORLDS.flatMap((w) => w.levels);
+
+    // Glowing connecting path lines
+    const pathGfx = this.add.graphics();
+    for (let i = 0; i < allRegisteredLevels.length; i++) {
+      const a = NODE_POSITIONS[Math.min(i, NODE_POSITIONS.length - 1)];
+      const b = NODE_POSITIONS[Math.min(i + 1, NODE_POSITIONS.length - 1)];
+      const nextLevelObj = allRegisteredLevels[i + 1];
+      const lit = nextLevelObj ? save.isUnlocked(nextLevelObj.id) : false;
+      pathGfx.lineStyle(lit ? 4 : 2, lit ? UI_COLORS.crystalCyan : 0x473f73, lit ? 0.88 : 0.45);
+      pathGfx.lineBetween(a.x, a.y, b.x, b.y);
+    }
+
+    // Build level nodes
+    allRegisteredLevels.forEach((level, idx) => {
+      const pos = NODE_POSITIONS[idx] ?? {
+        x: 90 + idx * 130,
+        y: 230 + (idx % 2 === 0 ? 30 : -30),
+      };
+      const unlocked = save.isUnlocked(level.id);
+      const completed = save.isCompleted(level.id) || Boolean(save.bestFor(level.id));
+      const guardId = level.character ?? 'arin';
+      const accent = CHARACTERS[guardId].accent;
+
+      const ring = this.add
+        .circle(pos.x, pos.y, 28, 0x000000, 0)
+        .setStrokeStyle(3, UI_COLORS.gold, 0);
+      const circle = this.add
+        .circle(pos.x, pos.y, 22, unlocked ? 0x26214a : 0x16132b, 1)
+        .setStrokeStyle(2.5, unlocked ? accent : 0x4b4470, 0.95)
+        .setInteractive({ useHandCursor: true });
+
+      this.add
+        .text(pos.x, pos.y, unlocked ? level.id : '🔒', {
+          fontFamily: GAME.MONO,
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: unlocked ? UI_COLORS.textHex : UI_COLORS.mutedHex,
+        })
+        .setOrigin(0.5);
+
+      if (completed) {
+        this.add
+          .text(pos.x, pos.y - 33, '♛', {
+            fontFamily: GAME.FONT,
+            fontSize: '15px',
+            color: UI_COLORS.goldHex,
+          })
+          .setOrigin(0.5);
+      }
+
+      this.add
+        .text(pos.x, pos.y + 34, level.name, {
+          fontFamily: GAME.FONT,
+          fontSize: '12px',
+          color: unlocked ? UI_COLORS.textHex : UI_COLORS.mutedHex,
+          align: 'center',
+          wordWrap: { width: 124 },
+        })
+        .setOrigin(0.5, 0);
+
+      const nodeIndex = this.nodes.length;
+      circle.on('pointerover', () => this.select(nodeIndex));
+      circle.on('pointerdown', () => {
+        this.select(nodeIndex);
+        this.activateSelected();
+      });
+
+      this.nodes.push({
+        kind: 'level',
+        level,
+        x: pos.x,
+        y: pos.y,
+        unlocked,
+        completed,
+        circle,
+        ring,
+      });
+    });
+
+    // Build Chapter Two sealed fog rune node (§6.4)
+    const ch2Pos = NODE_POSITIONS[5];
+    const ch2Ring = this.add
+      .circle(ch2Pos.x, ch2Pos.y, 28, 0x000000, 0)
+      .setStrokeStyle(3, UI_COLORS.gold, 0);
+    const ch2Circle = this.add
+      .circle(ch2Pos.x, ch2Pos.y, 22, 0x1d1736, 0.95)
+      .setStrokeStyle(2, 0x9b94c9, 0.7)
+      .setInteractive({ useHandCursor: true });
+
+    const rune = this.add
+      .text(ch2Pos.x, ch2Pos.y, '❖', {
+        fontFamily: GAME.FONT,
+        fontSize: '18px',
+        color: '#b8a9ff',
+      })
+      .setOrigin(0.5);
+
+    if (!save.settings.reducedMotion) {
+      this.tweens.add({
+        targets: rune,
+        alpha: 0.35,
+        duration: 1100,
+        yoyo: true,
+        repeat: -1,
+      });
+    }
+
+    this.add
+      .text(ch2Pos.x, ch2Pos.y + 34, 'CHAPTER TWO\nCOMING SOON', {
+        fontFamily: GAME.MONO,
+        fontSize: '10px',
+        color: UI_COLORS.mutedHex,
+        align: 'center',
+      })
+      .setOrigin(0.5, 0);
+
+    const ch2Index = this.nodes.length;
+    ch2Circle.on('pointerover', () => this.select(ch2Index));
+    ch2Circle.on('pointerdown', () => {
+      this.select(ch2Index);
+      this.activateSelected();
+    });
+
+    this.nodes.push({
+      kind: 'chapter2',
+      x: ch2Pos.x,
+      y: ch2Pos.y,
+      unlocked: false,
+      completed: false,
+      circle: ch2Circle,
+      ring: ch2Ring,
+    });
+
+    // Walking mini-avatar on the map
+    const firstPos = this.nodes[0] ?? { x: 112, y: 274 };
+    this.avatar = this.add.sprite(firstPos.x, firstPos.y - 24, 'hero-arin', 0).setScale(1.35);
+    if (this.anims.exists('arin-run')) this.avatar.play('arin-run');
+
+    // Bottom Info Card Panel
+    new Panel(this, GAME.WIDTH / 2, 424, GAME.WIDTH - 56, 132, {
+      accent: UI_COLORS.crystalCyan,
+    });
+
+    this.infoPortrait = this.add.image(82, 424, 'portrait-arin').setScale(1.55);
+    this.infoTitle = this.add
+      .text(132, 376, '', {
+        fontFamily: GAME.DISPLAY_FONT,
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: UI_COLORS.textHex,
+      })
+      .setOrigin(0, 0);
+
+    this.infoMeta = this.add
+      .text(132, 405, '', {
+        fontFamily: GAME.MONO,
+        fontSize: '12px',
+        color: UI_COLORS.crystalCyanHex,
+        wordWrap: { width: 585 },
+      })
+      .setOrigin(0, 0);
+
+    this.infoBanter = this.add
+      .text(132, 434, '', {
+        fontFamily: GAME.FONT,
+        fontSize: '14px',
+        color: UI_COLORS.mutedHex,
+        wordWrap: { width: 570 },
+      })
+      .setOrigin(0, 0);
+
+    new Button(this, GAME.WIDTH - 128, 404, 'Enter Stage', {
+      width: 172,
+      height: 38,
+      primary: true,
+      onClick: () => this.activateSelected(),
+    });
+
+    new Button(this, GAME.WIDTH - 128, 450, 'Settings', {
+      width: 172,
+      height: 32,
+      onClick: () =>
+        router.transitionTo(this, SCENES.SETTINGS, { returnTo: SCENES.LEVEL_SELECT }, 'fade', 130),
+    });
+
+    this.toastText = this.add
+      .text(GAME.WIDTH / 2, 92, '', {
+        fontFamily: GAME.FONT,
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: UI_COLORS.goldHex,
+        backgroundColor: '#141228ee',
+        padding: { x: 14, y: 6 },
+      })
+      .setOrigin(0.5)
+      .setAlpha(0);
+
+    this.add
+      .text(
+        GAME.WIDTH / 2,
+        GAME.HEIGHT - 16,
+        '← → select   ·   ENTER play   ·   TAB switch Guardian   ·   1-5 quick play   ·   U judge unlock all   ·   ESC title',
+        { fontFamily: GAME.MONO, fontSize: '11px', color: UI_COLORS.mutedHex },
+      )
+      .setOrigin(0.5);
+
+    this.select(0, true);
+
+    if (data?.toast) {
+      this.flashToast(data.toast);
+    }
+
+    this.input.keyboard?.on('keydown-LEFT', () => this.move(-1));
+    this.input.keyboard?.on('keydown-A', () => this.move(-1));
+    this.input.keyboard?.on('keydown-RIGHT', () => this.move(1));
+    this.input.keyboard?.on('keydown-D', () => this.move(1));
+    this.input.keyboard?.on('keydown-TAB', (e: KeyboardEvent) => {
+      e.preventDefault();
+      this.cycleGuardian();
+    });
+    this.input.keyboard?.on('keydown-C', () => this.cycleGuardian());
+    this.input.keyboard?.on('keydown-ENTER', () => this.activateSelected());
+    this.input.keyboard?.on('keydown-SPACE', () => this.activateSelected());
+    this.input.keyboard?.on('keydown-U', () => this.triggerJudgeUnlock());
+    this.input.keyboard?.on('keydown-ESC', () =>
+      router.transitionTo(this, SCENES.TITLE, undefined, 'fade', 140),
+    );
+    this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
+      const match = /^Digit([1-9])$/.exec(event.code);
+      if (!match) return;
+      const index = Number(match[1]) - 1;
+      if (index < this.nodes.length && this.nodes[index]?.kind === 'level') {
+        this.select(index);
+        this.activateSelected();
+      }
+    });
+  }
+
+  override update(time: number): void {
+    if (time < this.padCooldownUntil) return;
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
+    const pad = navigator.getGamepads()[0];
+    if (!pad) return;
+    const ax = pad.axes[0] ?? 0;
+    if (ax < -0.5 || pad.buttons[14]?.pressed) {
+      this.move(-1);
+      this.padCooldownUntil = time + 200;
+    } else if (ax > 0.5 || pad.buttons[15]?.pressed) {
+      this.move(1);
+      this.padCooldownUntil = time + 200;
+    } else if (pad.buttons[0]?.pressed) {
+      this.padCooldownUntil = time + 300;
+      this.activateSelected();
+    } else if (pad.buttons[1]?.pressed) {
+      this.padCooldownUntil = time + 300;
+      router.transitionTo(this, SCENES.TITLE, undefined, 'fade', 140);
+    }
+  }
+
+  private triggerJudgeUnlock(): void {
+    const allIds = WORLDS.flatMap((w) => w.levels.map((l) => l.id));
+    save.unlockAll(allIds);
+    audio.playSfx('unlock-fanfare');
+    this.scene.restart({ toast: 'Judge mode: all levels and Guardians unlocked' });
+  }
+
+  private cycleGuardian(): void {
+    const unlockedChars = CHARACTER_ORDER.filter((id) => save.isCharacterUnlocked(id));
+    if (unlockedChars.length <= 1) {
+      this.flashToast('Rescue more Guardians to switch heroes! (Or press U for Judge Mode)');
+      return;
+    }
+    const current = this.effectiveGuardian();
+    const nextIdx = (unlockedChars.indexOf(current) + 1) % unlockedChars.length;
+    this.chosenCharacter = unlockedChars[nextIdx];
+    audio.playSfx('ui-confirm');
+    this.refreshInfoCard();
+  }
+
+  private effectiveGuardian(): CharacterId {
+    if (this.chosenCharacter && save.isCharacterUnlocked(this.chosenCharacter)) {
+      return this.chosenCharacter;
+    }
+    const node = this.nodes[this.selected];
+    const rec = node?.level?.character ?? 'arin';
+    return save.isCharacterUnlocked(rec) ? rec : 'arin';
+  }
+
+  private select(index: number, instant = false): void {
+    if (this.nodes.length === 0) return;
+    this.selected = (index + this.nodes.length) % this.nodes.length;
+    if (!instant) audio.playSfx('ui-hover');
+
+    this.nodes.forEach((node, idx) => {
+      const active = idx === this.selected;
+      node.ring.setStrokeStyle(3, UI_COLORS.gold, active ? 1 : 0);
+    });
+
+    const target = this.nodes[this.selected];
+    if (target) {
+      this.tweens.killTweensOf(this.avatar);
+      if (instant || save.settings.reducedMotion) {
+        this.avatar.setPosition(target.x, target.y - 26);
+      } else {
+        this.tweens.add({
+          targets: this.avatar,
+          x: target.x,
+          y: target.y - 26,
+          duration: 210,
+          ease: 'Sine.easeOut',
+        });
+      }
+    }
+
+    this.refreshInfoCard();
+  }
+
+  private refreshInfoCard(): void {
+    const node = this.nodes[this.selected];
+    if (!node) return;
+
+    if (node.kind === 'chapter2') {
+      this.infoPortrait.setTexture('portrait-umbra');
+      this.infoTitle.setText('CHAPTER TWO — THE SIXTH HORIZON (COMING SOON)');
+      this.infoMeta.setText('Status: SEALED BEYOND THE FOG   ·   Complete Chapter One for the teaser');
+      this.infoBanter.setText(WORLD_MAP_CH2_WHISPER[this.whisperIndex % WORLD_MAP_CH2_WHISPER.length]);
+      return;
+    }
+
+    const level = node.level!;
+    const guardId = this.effectiveGuardian();
+    const guard = CHARACTERS[guardId];
+    this.infoPortrait.setTexture(guard.portraitKey);
+    this.avatar.setTexture(guard.textureKey, 0);
+    if (this.anims.exists(`${guardId}-run`)) this.avatar.play(`${guardId}-run`);
+
+    const st = save.statsFor(level.id);
+    const best = save.bestFor(level.id);
+    const crystalsStr = st
+      ? `Crystals ${st.crystals}/${Math.max(st.crystals, st.totalCrystals || st.crystals)}`
+      : best
+        ? `Crystals ${best.coins}`
+        : 'Unexplored';
+    const secretStr = st?.secretFound ? 'Secret ◆ Found' : 'Secret ◇ Hidden';
+    const timeStr = st?.bestTimeMs != null ? `${(st.bestTimeMs / 1000).toFixed(1)}s` : '--';
+    const lockTag = node.unlocked ? (node.completed ? '♛ CLEARED' : 'UNLOCKED') : '🔒 LOCKED';
+
+    this.infoTitle.setText(`${level.id} · ${level.name}   [${lockTag}]`);
+    this.infoMeta.setText(
+      `Guardian: ${guard.name} · ${crystalsStr} · ${secretStr} · Best: ${timeStr}`,
+    );
+
+    const fallbackBanter =
+      level.hint ?? `${guard.name} stands ready to reclaim ${level.name}.`;
+    this.infoBanter.setText(fallbackBanter);
+
+    if (node.unlocked) {
+      aiController.requestUpgrade(
+        `map:${level.id}:${guardId}`,
+        `Write one upbeat banter line (max 85 chars) spoken by ${guard.name} (${guard.title}) before entering "${level.name}".`,
+        fallbackBanter,
+        (aiLine) => {
+          if (this.scene.isActive() && this.nodes[this.selected]?.level?.id === level.id) {
+            this.infoBanter.setText(`✦ ${aiLine}`);
+          }
+        },
+        2000,
+      );
+    }
+  }
+
+  private move(delta: number): void {
+    this.chosenCharacter = null;
+    this.select(this.selected + delta);
+  }
+
+  private activateSelected(): void {
+    const node = this.nodes[this.selected];
+    if (!node) return;
+
+    if (node.kind === 'chapter2') {
+      audio.playSfx('fizzle');
+      this.whisperIndex += 1;
+      this.infoBanter.setText(WORLD_MAP_CH2_WHISPER[this.whisperIndex % WORLD_MAP_CH2_WHISPER.length]);
+      this.flashToast('Sealed… for now.');
+      return;
+    }
+
+    if (!node.unlocked || !node.level) {
+      audio.playSfx('fizzle');
+      if (save.settings.screenShake !== 'off') {
+        this.cameras.main.shake(110, 0.004);
+      }
+      this.flashToast('Beat the previous stage (or press U for Judge Mode) to unlock!');
+      return;
+    }
+
+    const hero = this.effectiveGuardian();
+    gameState.startRun(node.level.id, hero);
+    // <= 100 ms transition so Playwright E2E (700 ms wait) reliably detects Game + Hud active
+    router.transitionTo(
+      this,
+      SCENES.GAME,
+      { levelId: node.level.id, characterId: hero },
+      'crystal-shard',
+      90,
+    );
+  }
+
+  private flashToast(msg: string): void {
+    this.tweens.killTweensOf(this.toastText);
+    this.toastText.setText(msg).setAlpha(1);
+    this.tweens.add({
+      targets: this.toastText,
+      alpha: 0,
+      delay: 2600,
+      duration: 380,
+    });
+  }
+}
