@@ -1,7 +1,9 @@
 import { registerEntity } from '@/core/Registry';
 import { UmbraBoss } from '@/entities/boss/UmbraBoss';
 import { Coin } from '@/entities/Coin';
+import { Sentinel } from '@/entities/enemies/Sentinel';
 import { Walker } from '@/entities/enemies/Walker';
+import { Wraith } from '@/entities/enemies/Wraith';
 import { Goal } from '@/entities/Goal';
 import {
   CheckpointShrine,
@@ -44,6 +46,9 @@ registerEntity('pickup.crystal', (scene, spec) => new Coin(scene, spec.x, spec.y
 
 registerEntity('enemy.walker', (scene, spec) => new Walker(scene, spec.x, spec.y));
 registerEntity('enemy.spitter', (scene, spec) => new SpitterEnemy(scene, spec.x, spec.y));
+
+registerEntity('enemy.wraith', (scene, spec) => new Wraith(scene, spec.x, spec.y, Number(spec.range ?? 250)));
+registerEntity('enemy.sentinel', (scene, spec) => new Sentinel(scene, spec.x, spec.y));
 
 registerEntity('goal', (scene, spec) => new Goal(scene, spec.x, spec.y));
 

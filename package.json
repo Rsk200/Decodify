@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "validate": "tsx scripts/validate-levels.ts",
     "check": "tsx scripts/verify-submission.ts",
+    "art:bake": "tsx scripts/bake-art.ts",
     "format": "prettier --write ."
   },
   "dependencies": {

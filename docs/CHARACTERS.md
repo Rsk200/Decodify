@@ -17,6 +17,9 @@ my drawing?” usually goes wrong.
 
 ---
 
+> **Decodify's own cast uses the HD pipeline** in `src/art/` (see [ASSETS.md](ASSETS.md)). The walkthrough below
+> is the starter kit's route for adding a simple 32×32 sprite of your own, which still works for extra entities.
+
 ## Try the included demo characters first
 
 `public/assets/` ships with three ready-made examples. They are real, loadable

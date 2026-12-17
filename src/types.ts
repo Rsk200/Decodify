@@ -120,6 +120,7 @@ export interface KeyBindings {
   dash: string;
   primary: string;
   secondary: string;
+  strike: string;
 }
 
 export interface GameSettings {
@@ -168,6 +169,8 @@ export interface GameEvents {
   };
   'hint:hide': Record<string, never>;
   'boss:health': { hp: number; maxHp: number; phase: 1 | 2 | 3; name: string; visible: boolean };
+  'combo:changed': { count: number; multiplier: number };
+  'boss:intro': { name: string; title: string; line: string };
   'boss:assist': { guardian: CharacterId; cooldownMs: number };
   'dialogue:active': { active: boolean };
   'settings:changed': { settings: GameSettings };
@@ -198,4 +201,5 @@ export interface RunResult {
   secretFound?: boolean;
   unlockedCharacter?: CharacterId;
   victoryEnding?: boolean;
+  bestCombo?: number;
 }

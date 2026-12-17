@@ -1,10 +1,14 @@
 import Phaser from 'phaser';
 import { GAME, SCENES } from '@/config/game';
 import { aiController } from '@/controllers/AiController';
+import { HERO_ORIGIN_Y } from '@/content/player';
+import { heroLook, heroTexture, portraitTexture } from '@/core/heroLook';
 import { TEX } from '@/core/textures';
+import { buildWorldMap } from '@/core/worldMap';
 import { WORLDS } from '@/levels/worlds';
 import { CHARACTERS, CHARACTER_ORDER } from '@/models/characters';
 import { WORLD_MAP_CH2_WHISPER } from '@/models/dialogue';
+import { DEFAULT_PAR_MS, PAR_MS, rankFor, rankScore, type Rank } from '@/models/rankModel';
 import { router } from '@/routes/SceneRouter';
 import { gameState } from '@/systems/GameState';
 import { save } from '@/systems/SaveManager';
@@ -12,6 +16,7 @@ import type { CharacterId, LevelDef } from '@/types';
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
 import { Panel } from '@/views/ui/components/Panel';
+import { addDrift, addHeading } from '@/views/ui/cinema';
 import { UI_COLORS } from '@/views/ui/theme';
 
 interface MapNode {
@@ -21,29 +26,32 @@ interface MapNode {
   y: number;
   unlocked: boolean;
   completed: boolean;
-  circle: Phaser.GameObjects.Arc;
-  ring: Phaser.GameObjects.Arc;
+  accent: number;
+  gem: Phaser.GameObjects.Graphics;
 }
 
 const NODE_POSITIONS: Array<{ x: number; y: number }> = [
-  { x: 112, y: 274 },
-  { x: 256, y: 204 },
-  { x: 412, y: 282 },
-  { x: 568, y: 196 },
-  { x: 724, y: 266 },
-  { x: 862, y: 214 }, // Chapter Two Sealed Fog Node
+  { x: 82, y: 250 },
+  { x: 240, y: 196 },
+  { x: 400, y: 262 },
+  { x: 560, y: 190 },
+  { x: 720, y: 250 },
+  { x: 884, y: 200 }, // Chapter Two sealed fog node
 ];
+
+const RANK_COLORS: Record<Rank, string> = { S: '#ffd36b', A: '#8ff4ff', B: '#b9a6ff', C: '#c9c3d8' };
 
 /**
  * World Map Scene (`SCENES.LEVEL_SELECT` — §6.4):
- * Hand-composed realm map (Forest -> Caverns -> Aqueduct -> Citadel -> Inferno -> Chapter Two Fog),
- * walking Arin avatar, level stats info card, Guardian selector, Chapter Two teaser whisper,
+ * Painted realm map (Forest -> Caverns -> Aqueduct -> Citadel -> Inferno -> Chapter Two Fog) that
+ * regains its light as stages are cleared, running avatar, rank medals, level stats info card, Guardian selector, Chapter Two teaser whisper,
  * and the non-negotiable `U` Judge Shortcut.
  */
 export class LevelSelectScene extends Phaser.Scene {
   private nodes: MapNode[] = [];
   private selected = 0;
   private avatar!: Phaser.GameObjects.Sprite;
+  private avatarGlow!: Phaser.GameObjects.Image;
   private infoTitle!: Phaser.GameObjects.Text;
   private infoMeta!: Phaser.GameObjects.Text;
   private infoBanter!: Phaser.GameObjects.Text;
@@ -63,298 +71,131 @@ export class LevelSelectScene extends Phaser.Scene {
     router.revealIn(this, 120);
     audio.playMusic('title');
 
-    // Deep kingdom parchment/night map backdrop
     const reduced = save.settings.reducedMotion;
-    const sky = this.add.graphics();
-    sky.fillGradientStyle(0x0d0b22, 0x0d0b22, 0x1e1840, 0x1e1840, 1);
-    sky.fillRect(0, 0, GAME.WIDTH, GAME.HEIGHT);
-    for (let i = 0; i < 90; i++) {
-      sky.fillStyle(0xffffff, 0.12 + Math.random() * 0.4);
-      sky.fillCircle(Math.random() * GAME.WIDTH, Math.random() * GAME.HEIGHT, Math.random() > 0.9 ? 1.5 : 0.8);
-    }
-    if (!reduced) {
-      for (let i = 0; i < 10; i++) {
-        const tw = this.add
-          .image(Math.random() * GAME.WIDTH, Math.random() * GAME.HEIGHT, TEX.particle)
-          .setTint(i % 3 === 0 ? UI_COLORS.gold : UI_COLORS.crystalCyan)
-          .setScale(0.3)
-          .setAlpha(0.15);
-        this.tweens.add({
-          targets: tw,
-          alpha: 0.9,
-          scale: 0.55,
-          duration: 800 + Math.random() * 1500,
-          delay: Math.random() * 1800,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-      }
-    }
+    const levels = WORLDS.flatMap((w) => w.levels);
+    const unlockedFlags = levels.map((l) => save.isUnlocked(l.id));
 
-    const mapBg = this.add.graphics();
-    mapBg.fillStyle(0x000000, 0.35);
-    mapBg.fillRoundedRect(32, 80, GAME.WIDTH - 56, 276, 18);
-    mapBg.fillStyle(0x1b1736, 0.96);
-    mapBg.fillRoundedRect(28, 72, GAME.WIDTH - 56, 276, 18);
-    mapBg.fillStyle(0x251f4a, 0.6);
-    mapBg.fillRoundedRect(28, 72, GAME.WIDTH - 56, 120, { tl: 18, tr: 18, bl: 0, br: 0 });
-    mapBg.lineStyle(6, UI_COLORS.crystalCyan, 0.08);
-    mapBg.strokeRoundedRect(26, 70, GAME.WIDTH - 52, 280, 20);
-    mapBg.lineStyle(2, UI_COLORS.panelBorder, 0.9);
-    mapBg.strokeRoundedRect(28, 72, GAME.WIDTH - 56, 276, 18);
+    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x080614).setOrigin(0);
+    this.add.image(0, 0, buildWorldMap(this, unlockedFlags)).setOrigin(0);
+    addDrift(this);
+    addHeading(this, GAME.WIDTH / 2, 32, 'REALMS OF THE CRYSTAL CORE', 26);
 
-    // Biome terrain tint regions across the map
-    const regionColors = [0x1f4738, 0x261f4d, 0x173b5c, 0x263f61, 0x451820];
-    regionColors.forEach((col, i) => {
-      this.add.circle(115 + i * 152, 232, 96, col, 0.18);
-      this.add.circle(115 + i * 152, 232, 70, col, 0.3);
-    });
-    this.drawRegionIcons();
+    this.drawPaths(unlockedFlags, reduced);
 
-    // Chapter Two fog bank & silhouetted spires on far right (§6.4)
-    const fog = this.add.graphics();
-    fog.fillStyle(0x2a2447, 0.82);
-    fog.fillRoundedRect(796, 82, 130, 256, 12);
-    fog.fillStyle(0x120f24, 0.9);
-    fog.fillTriangle(828, 255, 846, 132, 864, 255);
-    fog.fillTriangle(860, 255, 882, 114, 904, 255);
-
-    this.add
-      .text(GAME.WIDTH / 2, 34, 'KINGDOM OF THE CRYSTAL CORE', {
-        fontFamily: GAME.DISPLAY_FONT,
-        fontSize: '28px',
-        fontStyle: 'bold',
-        color: UI_COLORS.textHex,
-        stroke: '#0b0917',
-        strokeThickness: 6,
-      })
-      .setOrigin(0.5);
-
-    const allRegisteredLevels = WORLDS.flatMap((w) => w.levels);
-
-    // Glowing connecting path lines
-    const pathGfx = this.add.graphics();
-    for (let i = 0; i < allRegisteredLevels.length; i++) {
-      const a = NODE_POSITIONS[Math.min(i, NODE_POSITIONS.length - 1)];
-      const b = NODE_POSITIONS[Math.min(i + 1, NODE_POSITIONS.length - 1)];
-      const nextLevelObj = allRegisteredLevels[i + 1];
-      const lit = nextLevelObj ? save.isUnlocked(nextLevelObj.id) : false;
-      if (lit) {
-        pathGfx.lineStyle(10, UI_COLORS.crystalCyan, 0.12);
-        pathGfx.lineBetween(a.x, a.y, b.x, b.y);
-      }
-      pathGfx.lineStyle(lit ? 4 : 2, lit ? UI_COLORS.crystalCyan : 0x473f73, lit ? 0.88 : 0.45);
-      pathGfx.lineBetween(a.x, a.y, b.x, b.y);
-
-      // Travelling sparkle along unlocked paths
-      if (lit && !reduced && (a.x !== b.x || a.y !== b.y)) {
-        const spark = this.add.image(a.x, a.y, TEX.particle).setTint(0xffffff).setScale(0.5);
-        this.tweens.add({
-          targets: spark,
-          x: b.x,
-          y: b.y,
-          duration: 1400,
-          delay: i * 260,
-          repeat: -1,
-          repeatDelay: 600,
-          ease: 'Sine.easeInOut',
-          onRepeat: () => spark.setPosition(a.x, a.y),
-        });
-      }
-    }
-
-    // Build level nodes
-    allRegisteredLevels.forEach((level, idx) => {
-      const pos = NODE_POSITIONS[idx] ?? {
-        x: 90 + idx * 130,
-        y: 230 + (idx % 2 === 0 ? 30 : -30),
-      };
-      const unlocked = save.isUnlocked(level.id);
+    levels.forEach((level, idx) => {
+      const pos = NODE_POSITIONS[idx] ?? { x: 90 + idx * 130, y: 230 };
+      const unlocked = unlockedFlags[idx];
       const completed = save.isCompleted(level.id) || Boolean(save.bestFor(level.id));
-      const guardId = level.character ?? 'arin';
-      const accent = CHARACTERS[guardId].accent;
+      const accent = CHARACTERS[level.character ?? 'arin'].accent;
+      this.addNode({ kind: 'level', level, ...pos, unlocked, completed, accent });
 
       if (unlocked) {
-        const halo = this.add.circle(pos.x, pos.y, 34, accent, 0.16);
-        if (!reduced) {
-          this.tweens.add({
-            targets: halo,
-            scale: 1.25,
-            alpha: 0.05,
-            duration: 1300 + idx * 90,
-            yoyo: true,
-            repeat: -1,
-            ease: 'Sine.easeInOut',
-          });
-        }
-      }
-      const ring = this.add
-        .circle(pos.x, pos.y, 28, 0x000000, 0)
-        .setStrokeStyle(3, UI_COLORS.gold, 0);
-      if (!reduced) {
-        this.tweens.add({
-          targets: ring,
-          scale: 1.14,
-          duration: 620,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-      }
-      const circle = this.add
-        .circle(pos.x, pos.y, 22, unlocked ? 0x26214a : 0x16132b, 1)
-        .setStrokeStyle(2.5, unlocked ? accent : 0x4b4470, 0.95)
-        .setInteractive({ useHandCursor: true });
-
-      this.add
-        .text(pos.x, pos.y, unlocked ? level.id : '🔒', {
-          fontFamily: GAME.MONO,
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: unlocked ? UI_COLORS.textHex : UI_COLORS.mutedHex,
-        })
-        .setOrigin(0.5);
-
-      if (completed) {
         this.add
-          .text(pos.x, pos.y - 33, '♛', {
-            fontFamily: GAME.FONT,
-            fontSize: '15px',
-            color: UI_COLORS.goldHex,
+          .text(pos.x, pos.y, String(idx + 1), {
+            fontFamily: GAME.DISPLAY_FONT,
+            fontSize: '20px',
+            fontStyle: '900',
+            color: '#ffffff',
+            stroke: '#150b22',
+            strokeThickness: 4,
           })
           .setOrigin(0.5);
+      } else {
+        this.drawLock(pos.x, pos.y);
       }
-
       this.add
         .text(pos.x, pos.y + 34, level.name, {
           fontFamily: GAME.FONT,
-          fontSize: '12px',
-          color: unlocked ? UI_COLORS.textHex : UI_COLORS.mutedHex,
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: unlocked ? '#ffffff' : '#a59dc9',
+          stroke: '#0a0714',
+          strokeThickness: 4,
           align: 'center',
-          wordWrap: { width: 124 },
+          wordWrap: { width: 130 },
+          lineSpacing: -3,
         })
         .setOrigin(0.5, 0);
-
-      const nodeIndex = this.nodes.length;
-      circle.on('pointerover', () => this.select(nodeIndex));
-      circle.on('pointerdown', () => {
-        this.select(nodeIndex);
-        this.activateSelected();
-      });
-
-      this.nodes.push({
-        kind: 'level',
-        level,
-        x: pos.x,
-        y: pos.y,
-        unlocked,
-        completed,
-        circle,
-        ring,
-      });
+      const rank = completed ? this.rankOf(level.id) : undefined;
+      if (rank) {
+        this.add
+          .text(pos.x + 26, pos.y - 22, rank, {
+            fontFamily: GAME.DISPLAY_FONT,
+            fontSize: '22px',
+            fontStyle: '900',
+            color: RANK_COLORS[rank],
+            stroke: '#150b22',
+            strokeThickness: 6,
+          })
+          .setOrigin(0.5);
+      }
     });
 
-    // Build Chapter Two sealed fog rune node (§6.4)
-    const ch2Pos = NODE_POSITIONS[5];
-    const ch2Ring = this.add
-      .circle(ch2Pos.x, ch2Pos.y, 28, 0x000000, 0)
-      .setStrokeStyle(3, UI_COLORS.gold, 0);
-    const ch2Circle = this.add
-      .circle(ch2Pos.x, ch2Pos.y, 22, 0x1d1736, 0.95)
-      .setStrokeStyle(2, 0x9b94c9, 0.7)
-      .setInteractive({ useHandCursor: true });
-
-    const rune = this.add
-      .text(ch2Pos.x, ch2Pos.y, '❖', {
-        fontFamily: GAME.FONT,
-        fontSize: '18px',
-        color: '#b8a9ff',
-      })
-      .setOrigin(0.5);
-
-    if (!save.settings.reducedMotion) {
-      this.tweens.add({
-        targets: rune,
-        alpha: 0.35,
-        duration: 1100,
-        yoyo: true,
-        repeat: -1,
-      });
-    }
-
+    // Chapter Two sealed fog rune node (§6.4)
+    const ch2 = NODE_POSITIONS[5];
+    this.addNode({ kind: 'chapter2', ...ch2, unlocked: false, completed: false, accent: 0xb8a9ff });
+    const rune = this.add.image(ch2.x, ch2.y, TEX.secret).setTint(0xb8a9ff).setScale(0.85);
+    if (!reduced) this.tweens.add({ targets: rune, alpha: 0.35, duration: 1100, yoyo: true, repeat: -1 });
     this.add
-      .text(ch2Pos.x, ch2Pos.y + 34, 'CHAPTER TWO\nCOMING SOON', {
-        fontFamily: GAME.MONO,
-        fontSize: '10px',
-        color: UI_COLORS.mutedHex,
+      .text(ch2.x, ch2.y + 34, 'Chapter Two\ncoming soon', {
+        fontFamily: GAME.FONT,
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#c9bdf2',
+        stroke: '#0a0714',
+        strokeThickness: 4,
         align: 'center',
+        lineSpacing: -3,
       })
       .setOrigin(0.5, 0);
 
-    const ch2Index = this.nodes.length;
-    ch2Circle.on('pointerover', () => this.select(ch2Index));
-    ch2Circle.on('pointerdown', () => {
-      this.select(ch2Index);
-      this.activateSelected();
-    });
-
-    this.nodes.push({
-      kind: 'chapter2',
-      x: ch2Pos.x,
-      y: ch2Pos.y,
-      unlocked: false,
-      completed: false,
-      circle: ch2Circle,
-      ring: ch2Ring,
-    });
-
-    // Walking mini-avatar on the map
-    const firstPos = this.nodes[0] ?? { x: 112, y: 274 };
-    this.avatar = this.add.sprite(firstPos.x, firstPos.y - 24, 'hero-arin', 0).setScale(1.35);
-    if (this.anims.exists('arin-run')) this.avatar.play('arin-run');
+    // Running hero on the map
+    const first = this.nodes[0] ?? { x: 82, y: 250 };
+    this.avatarGlow = this.add.image(first.x, first.y, TEX.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(1.5).setAlpha(0.6);
+    this.avatar = this.add.sprite(first.x, first.y, 'hero-arin', 0).setOrigin(0.5, HERO_ORIGIN_Y).setScale(1.2);
 
     // Bottom Info Card Panel
-    new Panel(this, GAME.WIDTH / 2, 424, GAME.WIDTH - 56, 132, {
+    new Panel(this, GAME.WIDTH / 2, 438, GAME.WIDTH - 40, 128, {
       accent: UI_COLORS.crystalCyan,
     });
 
-    this.infoPortrait = this.add.image(82, 424, 'portrait-arin').setScale(1.55);
+    this.infoPortrait = this.add.image(84, 438, 'portrait-arin').setScale(2.5);
     this.infoTitle = this.add
-      .text(132, 376, '', {
+      .text(146, 386, '', {
         fontFamily: GAME.DISPLAY_FONT,
-        fontSize: '20px',
+        fontSize: '21px',
         fontStyle: 'bold',
-        color: UI_COLORS.textHex,
+        color: '#ffe6a8',
       })
       .setOrigin(0, 0);
 
     this.infoMeta = this.add
-      .text(132, 405, '', {
+      .text(146, 417, '', {
         fontFamily: GAME.MONO,
-        fontSize: '12px',
+        fontSize: '16px',
+        fontStyle: 'bold',
         color: UI_COLORS.crystalCyanHex,
-        wordWrap: { width: 585 },
+        wordWrap: { width: 600 },
       })
       .setOrigin(0, 0);
 
     this.infoBanter = this.add
-      .text(132, 434, '', {
+      .text(146, 444, '', {
         fontFamily: GAME.FONT,
-        fontSize: '14px',
-        color: UI_COLORS.mutedHex,
-        wordWrap: { width: 570 },
+        fontSize: '17px',
+        color: '#cfc8ee',
+        wordWrap: { width: 590 },
       })
       .setOrigin(0, 0);
 
-    new Button(this, GAME.WIDTH - 128, 404, 'Enter Stage', {
+    new Button(this, GAME.WIDTH - 126, 418, 'Enter Stage', {
       width: 172,
       height: 38,
       primary: true,
       onClick: () => this.activateSelected(),
     });
 
-    new Button(this, GAME.WIDTH - 128, 450, 'Settings', {
+    new Button(this, GAME.WIDTH - 126, 464, 'Settings', {
       width: 172,
       height: 32,
       onClick: () =>
@@ -362,9 +203,9 @@ export class LevelSelectScene extends Phaser.Scene {
     });
 
     this.toastText = this.add
-      .text(GAME.WIDTH / 2, 92, '', {
+      .text(GAME.WIDTH / 2, 76, '', {
         fontFamily: GAME.FONT,
-        fontSize: '14px',
+        fontSize: '17px',
         fontStyle: 'bold',
         color: UI_COLORS.goldHex,
         backgroundColor: '#141228ee',
@@ -376,9 +217,9 @@ export class LevelSelectScene extends Phaser.Scene {
     this.add
       .text(
         GAME.WIDTH / 2,
-        GAME.HEIGHT - 16,
-        '← → select  ·  ENTER play  ·  TAB Guardian  ·  1-5 quick play  ·  U judge ON  ·  CTRL+U judge OFF  ·  ESC title',
-        { fontFamily: GAME.MONO, fontSize: '11px', color: UI_COLORS.mutedHex },
+        GAME.HEIGHT - 17,
+        '← → select     ENTER play     TAB Guardian     1-5 quick play     U judge on     CTRL+U judge off     ESC title',
+        { fontFamily: GAME.FONT, fontSize: '14px', color: '#b6afdc' },
       )
       .setOrigin(0.5);
 
@@ -443,45 +284,103 @@ export class LevelSelectScene extends Phaser.Scene {
     }
   }
 
-  /** Little scenery silhouettes for each biome region of the map. */
-  private drawRegionIcons(): void {
+  private addNode(node: Omit<MapNode, 'gem'>): void {
+    const gem = this.add.graphics({ x: node.x, y: node.y });
+    const index = this.nodes.length;
+    this.nodes.push({ ...node, gem });
+    this.drawNode(this.nodes[index], false);
+    this.add
+      .zone(node.x, node.y + 8, 76, 84)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerover', () => this.select(index))
+      .on('pointerdown', () => {
+        this.select(index);
+        this.activateSelected();
+      });
+  }
+
+  /** Octagonal bronze medallion with a jewel face; the selected one flares gold. */
+  private drawNode(node: MapNode, active: boolean): void {
+    const oct = (r: number) =>
+      Array.from({ length: 8 }, (_, i) => {
+        const a = (i + 0.5) * (Math.PI / 4);
+        return new Phaser.Math.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+      });
+    const g = node.gem.clear();
+    const open = node.unlocked;
+    if (active) for (const [r, a] of [[46, 0.1], [40, 0.16], [35, 0.26]] as const) g.fillStyle(0xffd36b, a).fillCircle(0, 0, r);
+    g.fillStyle(0x000000, 0.45).fillPoints(oct(29).map((p) => new Phaser.Math.Vector2(p.x, p.y + 4)), true);
+    g.fillStyle(active ? 0xffe9a6 : open ? 0xc9974a : 0x4a4266, 1).fillPoints(oct(29), true);
+    g.fillStyle(0x150b22, 1).fillPoints(oct(25.5), true);
+    g.fillStyle(open ? node.accent : 0x2a2448, open ? 0.55 : 1).fillPoints(oct(23), true);
+    if (open) {
+      g.fillStyle(0xffffff, 0.22).fillPoints([...oct(23).slice(4, 8), new Phaser.Math.Vector2(0, 0)], true);
+    }
+  }
+
+  private drawLock(x: number, y: number): void {
+    const g = this.add.graphics({ x, y });
+    g.lineStyle(3, 0x9b94c9, 1).beginPath().arc(0, -3, 6, Math.PI, 0).strokePath();
+    g.fillStyle(0x9b94c9, 1).fillRoundedRect(-9, -3, 18, 13, 2);
+    g.fillStyle(0x2a2448, 1).fillCircle(0, 3, 2.2);
+  }
+
+  /** Curved road of light between the realms. */
+  private drawPaths(unlocked: readonly boolean[], reduced: boolean): void {
     const g = this.add.graphics();
-    const base = 330;
-    // Forest: pines
-    g.fillStyle(0x3fa860, 0.55);
-    [48, 70, 160].forEach((x, k) => {
-      const h = 26 + (k % 2) * 10;
-      g.fillTriangle(x - 10, base, x, base - h, x + 10, base);
-      g.fillTriangle(x - 8, base - h * 0.45, x, base - h - 8, x + 8, base - h * 0.45);
-    });
-    // Caverns: crystals
-    g.fillStyle(0x9a6cff, 0.6);
-    [[196, 22], [206, 32], [216, 18], [312, 26], [322, 16]].forEach(([x, h]) =>
-      g.fillTriangle(x - 4, base, x, base - h, x + 4, base),
+    for (let i = 0; i < NODE_POSITIONS.length - 1; i++) {
+      const a = NODE_POSITIONS[i];
+      const b = NODE_POSITIONS[i + 1];
+      const midX = (a.x + b.x) / 2;
+      const curve = new Phaser.Curves.CubicBezier(
+        new Phaser.Math.Vector2(a.x, a.y),
+        new Phaser.Math.Vector2(midX, a.y),
+        new Phaser.Math.Vector2(midX, b.y),
+        new Phaser.Math.Vector2(b.x, b.y),
+      );
+      const lit = Boolean(unlocked[i + 1]);
+      const points = curve.getPoints(28);
+      g.lineStyle(9, 0x0a0714, 0.6).strokePoints(points);
+      if (lit) {
+        g.lineStyle(9, 0x5ee7ff, 0.22).strokePoints(points);
+        g.lineStyle(3, 0xcffaff, 0.95).strokePoints(points);
+      } else {
+        g.fillStyle(0x8a80b8, 0.75);
+        points.forEach((p, k) => k % 3 === 0 && g.fillCircle(p.x, p.y, 2));
+      }
+      if (lit && !reduced) {
+        const spark = this.add.image(a.x, a.y, TEX.glow).setTint(0x8ff4ff).setScale(0.35).setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: 1500,
+          delay: i * 260,
+          repeat: -1,
+          repeatDelay: 500,
+          ease: 'Sine.easeInOut',
+          onUpdate: (tw) => {
+            const p = curve.getPoint(tw.getValue() ?? 0);
+            spark.setPosition(p.x, p.y);
+          },
+        });
+      }
+    }
+  }
+
+  private rankOf(levelId: string): Rank | undefined {
+    const st = save.statsFor(levelId);
+    if (!st) return undefined;
+    return rankFor(
+      rankScore({
+        crystals: st.crystals,
+        totalCrystals: st.totalCrystals,
+        secretFound: st.secretFound,
+        deaths: st.deaths ?? 0,
+        timeMs: st.bestTimeMs ?? DEFAULT_PAR_MS,
+        bestCombo: st.bestCombo ?? 0,
+        parMs: PAR_MS[levelId] ?? DEFAULT_PAR_MS,
+      }),
     );
-    // Aqueduct: arches
-    g.lineStyle(5, 0x3fa9ff, 0.5);
-    [350, 390, 470].forEach((x) => {
-      g.beginPath();
-      g.arc(x, base - 8, 14, Math.PI, 0, false);
-      g.strokePath();
-      g.fillStyle(0x3fa9ff, 0.5);
-      g.fillRect(x - 16, base - 10, 4, 10);
-      g.fillRect(x + 12, base - 10, 4, 10);
-    });
-    // Citadel: ice spires
-    g.fillStyle(0xbfefff, 0.5);
-    [500, 518, 536, 636].forEach((x, k) => {
-      const h = 24 + (k % 2) * 14;
-      g.fillRect(x - 5, base - h, 10, h);
-      g.fillTriangle(x - 7, base - h, x, base - h - 14, x + 7, base - h);
-    });
-    // Inferno: volcano
-    g.fillStyle(0xff7a2f, 0.45);
-    g.fillTriangle(650, base, 690, base - 40, 730, base);
-    g.fillTriangle(744, base, 770, base - 26, 796, base);
-    g.fillStyle(0xffd36b, 0.8);
-    g.fillRect(684, base - 41, 12, 3);
   }
 
   private triggerJudgeUnlock(): void {
@@ -507,7 +406,7 @@ export class LevelSelectScene extends Phaser.Scene {
   private buildJudgeBadge(): void {
     const on = save.judgeModeActive;
     const x = GAME.WIDTH - 104;
-    const y = 34;
+    const y = 32;
     const w = 152;
     const h = 30;
     const accent = on ? UI_COLORS.gold : UI_COLORS.panelBorder;
@@ -534,9 +433,9 @@ export class LevelSelectScene extends Phaser.Scene {
       .circle(x - w / 2 + 16, y, 5, on ? UI_COLORS.success : 0x5a5480)
       .setStrokeStyle(1, 0x000000, 0.4);
     this.add
-      .text(x + 6, y, on ? 'JUDGE MODE · ON' : 'JUDGE MODE · OFF', {
-        fontFamily: GAME.MONO,
-        fontSize: '12px',
+      .text(x + 6, y, on ? 'Judge mode on' : 'Judge mode off', {
+        fontFamily: GAME.FONT,
+        fontSize: '15px',
         fontStyle: 'bold',
         color: on ? UI_COLORS.goldHex : UI_COLORS.mutedHex,
       })
@@ -577,24 +476,28 @@ export class LevelSelectScene extends Phaser.Scene {
     this.selected = (index + this.nodes.length) % this.nodes.length;
     if (!instant) audio.playSfx('ui-hover');
 
-    this.nodes.forEach((node, idx) => {
-      const active = idx === this.selected;
-      node.ring.setStrokeStyle(3, UI_COLORS.gold, active ? 1 : 0);
-    });
+    this.nodes.forEach((node, idx) => this.drawNode(node, idx === this.selected));
 
     const target = this.nodes[this.selected];
     if (target) {
-      this.tweens.killTweensOf(this.avatar);
+      this.tweens.killTweensOf([this.avatar, this.avatarGlow]);
+      const y = target.y - 46;
       if (instant || save.settings.reducedMotion) {
-        this.avatar.setPosition(target.x, target.y - 26);
+        this.avatar.setPosition(target.x, y);
+        this.avatarGlow.setPosition(target.x, y - 8);
+        this.avatar.play(`${this.avatar.texture.key.slice(5)}-idle`, true);
       } else {
+        const look = this.avatar.texture.key.slice(5);
+        this.avatar.setFlipX(target.x < this.avatar.x).play(`${look}-run`, true);
         this.tweens.add({
           targets: this.avatar,
           x: target.x,
-          y: target.y - 26,
-          duration: 210,
-          ease: 'Sine.easeOut',
+          y,
+          duration: 300,
+          ease: 'Sine.easeInOut',
+          onComplete: () => this.avatar.setFlipX(false).play(`${this.avatar.texture.key.slice(5)}-idle`, true),
         });
+        this.tweens.add({ targets: this.avatarGlow, x: target.x, y: y - 8, duration: 300, ease: 'Sine.easeInOut' });
       }
     }
 
@@ -607,8 +510,8 @@ export class LevelSelectScene extends Phaser.Scene {
 
     if (node.kind === 'chapter2') {
       this.infoPortrait.setTexture('portrait-umbra');
-      this.infoTitle.setText('CHAPTER TWO — THE SIXTH HORIZON (COMING SOON)');
-      this.infoMeta.setText('Status: SEALED BEYOND THE FOG   ·   Complete Chapter One for the teaser');
+      this.infoTitle.setText('Chapter Two: The Sixth Horizon');
+      this.infoMeta.setText('Sealed beyond the fog     Complete Chapter One for the teaser');
       this.infoBanter.setText(WORLD_MAP_CH2_WHISPER[this.whisperIndex % WORLD_MAP_CH2_WHISPER.length]);
       return;
     }
@@ -616,9 +519,12 @@ export class LevelSelectScene extends Phaser.Scene {
     const level = node.level!;
     const guardId = this.effectiveGuardian();
     const guard = CHARACTERS[guardId];
-    this.infoPortrait.setTexture(guard.portraitKey);
-    this.avatar.setTexture(guard.textureKey, 0);
-    if (this.anims.exists(`${guardId}-run`)) this.avatar.play(`${guardId}-run`);
+    const look = heroLook(guardId);
+    this.infoPortrait.setTexture(portraitTexture(look));
+    this.avatarGlow.setTint(guard.accent);
+    if (this.avatar.texture.key !== heroTexture(look)) {
+      this.avatar.setTexture(heroTexture(look), 0).play(`${look}-idle`);
+    }
 
     const st = save.statsFor(level.id);
     const best = save.bestFor(level.id);
@@ -627,13 +533,14 @@ export class LevelSelectScene extends Phaser.Scene {
       : best
         ? `Crystals ${best.coins}`
         : 'Unexplored';
-    const secretStr = st?.secretFound ? 'Secret ◆ Found' : 'Secret ◇ Hidden';
+    const secretStr = st?.secretFound ? 'Secret found' : 'Secret hidden';
     const timeStr = st?.bestTimeMs != null ? `${(st.bestTimeMs / 1000).toFixed(1)}s` : '--';
-    const lockTag = node.unlocked ? (node.completed ? '♛ CLEARED' : 'UNLOCKED') : '🔒 LOCKED';
+    const rank = node.completed ? this.rankOf(level.id) : undefined;
+    const tag = node.unlocked ? (node.completed ? `     Cleared${rank ? `, rank ${rank}` : ''}` : '') : '     Locked';
 
-    this.infoTitle.setText(`${level.id} · ${level.name}   [${lockTag}]`);
+    this.infoTitle.setText(`${level.name}${tag}`);
     this.infoMeta.setText(
-      `Guardian: ${guard.name} · ${crystalsStr} · ${secretStr} · Best: ${timeStr}`,
+      `${guard.name}, ${guard.title}     ${crystalsStr}     ${secretStr}     Best ${timeStr}`,
     );
 
     const fallbackBanter =

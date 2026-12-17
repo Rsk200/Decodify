@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
-import { input } from '@/systems/InputManager';
+import { input, type TouchAction } from '@/systems/InputManager';
 
 /**
- * On-screen controls for touch devices (move, jump, primary ability, dash).
+ * On-screen controls for touch devices (move, jump, strike, ability, dash).
  */
 export class TouchControls {
   private objects: Phaser.GameObjects.GameObject[] = [];
@@ -14,7 +14,8 @@ export class TouchControls {
     this.makeButton(70, GAME.HEIGHT - 74, 36, '◀', 'left');
     this.makeButton(156, GAME.HEIGHT - 74, 36, '▶', 'right');
     this.makeButton(GAME.WIDTH - 78, GAME.HEIGHT - 84, 44, '⤒', 'jump');
-    this.makeButton(GAME.WIDTH - 166, GAME.HEIGHT - 72, 32, '✦', 'primary');
+    this.makeButton(GAME.WIDTH - 166, GAME.HEIGHT - 72, 32, '⚔', 'strike');
+    this.makeButton(GAME.WIDTH - 72, GAME.HEIGHT - 176, 28, '✦', 'primary');
     this.makeButton(GAME.WIDTH - 150, GAME.HEIGHT - 144, 30, '»', 'dash');
   }
 
@@ -23,7 +24,7 @@ export class TouchControls {
     y: number,
     radius: number,
     glyph: string,
-    action: 'left' | 'right' | 'jump' | 'dash' | 'primary',
+    action: TouchAction,
   ): void {
     const circle = this.scene.add
       .circle(x, y, radius, 0x5ee7ff, 0.16)
@@ -61,6 +62,7 @@ export class TouchControls {
     input.setTouch('jump', false);
     input.setTouch('dash', false);
     input.setTouch('primary', false);
+    input.setTouch('strike', false);
     this.objects.forEach((object) => object.destroy());
     this.objects = [];
   }

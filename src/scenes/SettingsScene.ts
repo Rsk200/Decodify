@@ -9,10 +9,11 @@ import type { DeathAction, KeyBindings, ScreenShakeLevel, TextSpeedLevel } from 
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
 import { Panel } from '@/views/ui/components/Panel';
+import { addBackdrop } from '@/views/ui/cinema';
 import { UI_COLORS } from '@/views/ui/theme';
 
-const ROW_Y0 = 80;
-const ROW_H = 23;
+const ROW_Y0 = 78;
+const ROW_H = 22.4;
 
 /** Renders a numeric setting as a compact slider: `▰▰▰▰▱▱▱▱  80%`. */
 function sliderText(value: number, min: number, max: number, label: string): string {
@@ -53,10 +54,10 @@ export class SettingsScene extends Phaser.Scene {
     this.awaitingRebind = null;
     this.rowTexts = [];
 
-    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase, 0.96).setOrigin(0);
-    new Panel(this, GAME.WIDTH / 2, GAME.HEIGHT / 2 - 8, 760, 456, {
+    addBackdrop(this, 'cavern', 0.6, 240);
+    new Panel(this, GAME.WIDTH / 2, GAME.HEIGHT / 2 - 20, 760, 452, {
       accent: UI_COLORS.crystalCyan,
-      title: 'SETTINGS · ACCESSIBILITY · CONTROLS',
+      title: 'Settings',
     });
 
     this.buildRows();
@@ -70,7 +71,7 @@ export class SettingsScene extends Phaser.Scene {
       const name = this.add
         .text(150, y, row.label, {
           fontFamily: GAME.FONT,
-          fontSize: '14px',
+          fontSize: '17px',
           color: UI_COLORS.textHex,
         })
         .setOrigin(0, 0.5)
@@ -85,7 +86,7 @@ export class SettingsScene extends Phaser.Scene {
       const val = this.add
         .text(812, y, row.getValueText(), {
           fontFamily: GAME.MONO,
-          fontSize: '13px',
+          fontSize: '16px',
           color: UI_COLORS.crystalCyanHex,
         })
         .setOrigin(1, 0.5)
@@ -95,16 +96,16 @@ export class SettingsScene extends Phaser.Scene {
           this.selectRow(idx);
           // Click the left half of a value to decrease, right half to increase
           const mid = val.x - val.width / 2;
-          row.onAdjust(pointer.x < mid ? -1 : 1);
+          row.onAdjust(pointer.worldX < mid ? -1 : 1);
           this.refreshAll();
         });
 
       this.rowTexts.push({ name, val });
     });
 
-    new Button(this, GAME.WIDTH / 2 - 140, GAME.HEIGHT - 34, 'Reset Bindings', {
+    new Button(this, GAME.WIDTH / 2 - 140, GAME.HEIGHT - 26, 'Reset Bindings', {
       width: 196,
-      height: 36,
+      height: 34,
       onClick: () => {
         const updated = save.updateSettings({ bindings: defaultBindings() });
         bus.emit('settings:changed', { settings: updated });
@@ -112,9 +113,9 @@ export class SettingsScene extends Phaser.Scene {
       },
     });
 
-    new Button(this, GAME.WIDTH / 2 + 140, GAME.HEIGHT - 34, 'Back (ESC)', {
+    new Button(this, GAME.WIDTH / 2 + 140, GAME.HEIGHT - 26, 'Back (ESC)', {
       width: 196,
-      height: 36,
+      height: 34,
       primary: true,
       onClick: () => this.closeSettings(),
     });
@@ -305,6 +306,7 @@ export class SettingsScene extends Phaser.Scene {
         },
       },
       rebindRow('Rebind: Jump', 'jump'),
+      rebindRow('Rebind: Strike', 'strike'),
       rebindRow('Rebind: Primary Ability', 'primary'),
       rebindRow('Rebind: Secondary Ability', 'secondary'),
       rebindRow('Rebind: Dash', 'dash'),

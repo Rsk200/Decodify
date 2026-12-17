@@ -6,7 +6,9 @@ import { createPlayer } from '@/content/player';
 import { HintDirectorController } from '@/controllers/HintDirectorController';
 import { createBackground } from '@/core/background';
 import { bus } from '@/core/EventBus';
+import { RENDER_SCALE } from '@/core/hd';
 import { TEX } from '@/core/textures';
+import type { UmbraBoss } from '@/entities/boss/UmbraBoss';
 import type { Coin } from '@/entities/Coin';
 import type { Walker } from '@/entities/enemies/Walker';
 import type { Enemy } from '@/entities/Enemy';
@@ -31,10 +33,12 @@ import type { Npc } from '@/entities/Npc';
 import type { Player } from '@/entities/Player';
 import type { Spring } from '@/entities/Spring';
 import { getLevel, nextLevel } from '@/levels/worlds';
-import { CHARACTER_ORDER } from '@/models/characters';
+import { CHARACTERS, CHARACTER_ORDER } from '@/models/characters';
 import { CheckpointModel } from '@/models/checkpointModel';
 import { MAX_LIVES_CAP, STARTING_LIVES } from '@/models/lifeModel';
 import { router } from '@/routes/SceneRouter';
+import { CameraRig } from '@/systems/CameraRig';
+import { Effects } from '@/systems/Effects';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { LevelManager } from '@/systems/LevelManager';
@@ -89,6 +93,10 @@ export class GameScene extends Phaser.Scene {
   lavaPools: LavaPool[] = [];
   ashBarriers: AshBarrier[] = [];
   bossPhase3CheckpointReached = false;
+  boss?: UmbraBoss;
+
+  private rig?: CameraRig;
+  private fx!: Effects;
 
   private linkedTargets = new Map<string, Array<() => void>>();
   private activeIceBlocks: Phaser.GameObjects.GameObject[] = [];
@@ -112,6 +120,8 @@ export class GameScene extends Phaser.Scene {
     this.levelDef = def;
     this.finished = false;
     this.dying = false;
+    this.boss = undefined;
+    this.fx = new Effects(this);
     this.reactives = [];
     this.waterVolumes = [];
     this.softZones = [];
@@ -139,7 +149,7 @@ export class GameScene extends Phaser.Scene {
 
     const themeName = def.theme ?? 'forest';
     const theme = resolveTheme(themeName);
-    createBackground(this, theme, (def.map[0]?.length ?? 0) * GAME.TILE_SIZE, { vignette: true });
+    createBackground(this, theme, (def.map[0]?.length ?? 0) * GAME.TILE_SIZE, { vignette: true, foreground: true });
     audio.playMusic(this.musicForTheme(themeName));
 
     this.groups = {
@@ -195,10 +205,7 @@ export class GameScene extends Phaser.Scene {
 
     this.bindKeys();
 
-    const offSettings = bus.on('settings:changed', () => this.applyCameraSensitivity());
-
     this.events.once('shutdown', () => {
-      offSettings();
       this.scene.stop(SCENES.HUD);
       this.tuning?.destroy();
       this.tuning = undefined;
@@ -230,7 +237,18 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.player.update(time, delta);
-    this.updateCameraLookAhead();
+    this.rig?.update(
+      {
+        x: this.player.x,
+        y: this.player.y,
+        direction: this.player.direction,
+        velocityY: this.player.body.velocity.y,
+      },
+      delta,
+      this.boss?.inCombat ? this.boss.x : undefined,
+    );
+    this.updateDeflectedShots();
+    if (gameState.combo.tick(time)) bus.emit('combo:changed', { count: 0, multiplier: 1 });
     this.carryRiders();
     this.hintDirector.update(time, delta);
 
@@ -288,17 +306,9 @@ export class GameScene extends Phaser.Scene {
 
     if (abilityId === 'tide-pulse') {
       // Radial Aqua water wave
-      const ring = this.add
-        .circle(px, py, 16, 0x3fa9ff, 0.35)
-        .setStrokeStyle(3, 0x7fd8ff, 0.95)
-        .setDepth(DEPTH.effects);
-      this.tweens.add({
-        targets: ring,
-        scale: 5.5,
-        alpha: 0,
-        duration: 300,
-        onComplete: () => ring.destroy(),
-      });
+      this.fxRing(px, py - 8, 0x3fa9ff, 0.3, 2.9, 380);
+      this.fxRing(px, py - 8, 0xdffaff, 0.15, 2.3, 300);
+      this.spawnBurst(px, py - 8, 0x7fd8ff, 16);
       this.pulseReactivesInRadius(px, py, 118, 'water', true);
       return;
     }
@@ -334,7 +344,30 @@ export class GameScene extends Phaser.Scene {
     // Freeze Ray (`E`) or Fire Blast (`E`) projectile
     const color = element === 'ice' ? 0xbfefff : 0xff7a2f;
     const speed = element === 'ice' ? 520 : 440;
-    const orb = this.add.circle(px + facing * 18, py - 2, 7, color, 1).setDepth(DEPTH.projectiles);
+    const orb = this.add
+      .image(px + facing * 22, py - 10, TEX.fxBolt)
+      .setTint(color)
+      .setFlipX(facing < 0)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(DEPTH.projectiles);
+    const trail = this.add
+      .particles(0, 0, element === 'ice' ? TEX.fxShard : TEX.particle, {
+        follow: orb,
+        speed: { min: 8, max: 46 },
+        lifespan: 320,
+        frequency: 18,
+        rotate: { min: 0, max: 360 },
+        scale: { start: element === 'ice' ? 0.7 : 1.2, end: 0 },
+        alpha: { start: 0.9, end: 0 },
+        tint: element === 'ice' ? [0xffffff, 0xbfefff] : [0xffd35a, 0xff7a2f, 0xff4a1a],
+        blendMode: Phaser.BlendModes.ADD,
+      })
+      .setDepth(DEPTH.projectiles - 1);
+    orb.once('destroy', () => {
+      trail.stop();
+      this.time.delayedCall(360, () => trail.destroy());
+    });
+    this.fxRing(orb.x, orb.y, color, 0.1, 0.7, 200);
     this.physics.add.existing(orb);
     const body = orb.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
@@ -346,6 +379,7 @@ export class GameScene extends Phaser.Scene {
       if (Math.abs(orb.x - startX) > 360 || this.level.isSolidAt(orb.x, orb.y)) {
         // Check right at impact point so solid reactive walls (ObsidianWall / FreezableWaterfall) receive the hit!
         this.pulseReactivesInRadius(orb.x, orb.y, 44, element, true);
+        this.spawnBurst(orb.x, orb.y, color, 12, element === 'ice' ? TEX.fxShard : TEX.particle);
         orb.destroy();
         return;
       }
@@ -368,7 +402,10 @@ export class GameScene extends Phaser.Scene {
     let anyTouched = false;
     for (const r of this.reactives) {
       if (!r.active) continue;
-      const dist = Phaser.Math.Distance.Between(x, y, r.x, r.y);
+      const box = r.reactBounds?.();
+      const dist = box
+        ? Math.hypot(x - Phaser.Math.Clamp(x, box.left, box.right), y - Phaser.Math.Clamp(y, box.top, box.bottom))
+        : Phaser.Math.Distance.Between(x, y, r.x, r.y);
       if (dist <= radius) {
         anyTouched = true;
         const ok = r.onElement(element, { x, y });
@@ -387,17 +424,144 @@ export class GameScene extends Phaser.Scene {
   }
 
   spawnHazardProjectile(x: number, y: number, vx: number, vy: number, color: number): void {
-    const shot = this.add.circle(x, y, 6, color, 1).setDepth(DEPTH.projectiles);
-    shot.setStrokeStyle(2, 0xffffff, 0.85);
+    const shot = this.add.image(x, y, TEX.fxOrb).setTint(color, 0xffffff, 0xffffff, color).setDepth(DEPTH.projectiles);
+    this.tweens.add({ targets: shot, angle: vx < 0 ? -360 : 360, duration: 700, repeat: -1 });
     this.physics.add.existing(shot);
     this.groups.hazardProjectiles.add(shot);
     const body = shot.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
+    body.setSize(14, 14);
     body.setVelocity(vx, vy);
 
     this.time.delayedCall(3800, () => {
       if (shot.active) shot.destroy();
     });
+  }
+
+  /** A crest of shadow racing along the floor (Umbra's shockwave). */
+  spawnShockwave(x: number, floorY: number, vx: number): void {
+    const crest = this.add
+      .image(x, floorY - 12, TEX.fxSlash)
+      .setRotation(-Math.PI / 2)
+      .setTint(0xc46bff)
+      .setScale(0.42)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(DEPTH.projectiles);
+    this.physics.add.existing(crest);
+    this.groups.hazardProjectiles.add(crest);
+    const body = crest.body as Phaser.Physics.Arcade.Body;
+    body.setAllowGravity(false);
+    body.setSize(48, 56);
+    body.setVelocity(vx, 0);
+    const trail = this.add
+      .particles(0, 0, TEX.fxShard, {
+        follow: crest,
+        followOffset: { x: 0, y: 10 },
+        speedY: { min: -120, max: -30 },
+        speedX: { min: -30, max: 30 },
+        lifespan: 340,
+        frequency: 22,
+        rotate: { min: 0, max: 360 },
+        scale: { start: 0.9, end: 0 },
+        tint: [0xb45cff, 0x5a2bab, 0xffc9f0],
+      })
+      .setDepth(DEPTH.projectiles - 1);
+    crest.once('destroy', () => {
+      trail.stop();
+      this.time.delayedCall(400, () => trail.destroy());
+    });
+    this.time.delayedCall(1900, () => {
+      if (crest.active) crest.destroy();
+    });
+  }
+
+  /* ------------------------------------------------------------- melee */
+
+  /** Called by the Player at the active frame of a swing. */
+  resolveStrike(step: 1 | 2, facing: number): void {
+    const px = this.player.x;
+    const py = this.player.y - 12;
+    const reach = step === 2 ? 66 : 58;
+    const box = new Phaser.Geom.Rectangle(facing > 0 ? px - 10 : px - reach, py - 42, reach + 10, 76);
+    const touches = (b: { x: number; y: number; width: number; height: number }) =>
+      Phaser.Geom.Intersects.RectangleToRectangle(box, new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height));
+
+    for (const obj of [...this.groups.enemies.getChildren()]) {
+      const enemy = obj as Enemy;
+      if (enemy.alive && enemy.body && touches(enemy.body)) this.strikeEnemy(enemy, step, px);
+    }
+
+    for (const obj of this.groups.hazardProjectiles.getChildren()) {
+      const shot = obj as Phaser.GameObjects.Image;
+      const body = shot.body as Phaser.Physics.Arcade.Body | null;
+      if (!body || shot.getData('deflected') || !touches(body)) continue;
+      this.deflect(shot, body, facing);
+    }
+
+    if (this.boss?.inCombat && touches(this.boss.body)) {
+      const b = this.boss.body;
+      const hx = Phaser.Math.Clamp(px + facing * 44, b.left + 8, b.right - 8);
+      const wounded = this.boss.onStrike(1);
+      this.fx.impact(hx, py, wounded ? 0x8ff4ff : 0xffd36b);
+      if (wounded) this.scoreHit(150, hx, py - 30);
+      else if (!this.boss.isVulnerable) this.player.body.setVelocityX(-facing * 150);
+    }
+  }
+
+  /** Damage an enemy from any source and pay out the combo score. */
+  strikeEnemy(enemy: Enemy, damage: number, fromX: number): void {
+    const result = enemy.hit(damage, fromX);
+    if (result === 'ignored') return;
+    const y = enemy.y - 6;
+    if (result === 'blocked') {
+      this.fx.impact(enemy.x + Math.sign(fromX - enemy.x) * 18, y - 12, 0xffd36b);
+      this.player.body.setVelocityX(Math.sign(fromX - enemy.x) * 190);
+      return;
+    }
+    this.fx.impact(enemy.x, y, 0xffffff);
+    this.triggerHitStop(false);
+    audio.playSfx(result === 'killed' ? 'stomp' : 'hit');
+    this.shakeCamera(80, result === 'killed' ? 0.0045 : 0.0025);
+    this.scoreHit(result === 'killed' ? enemy.points : 25, enemy.x, enemy.y - 34);
+  }
+
+  private scoreHit(points: number, x: number, y: number): void {
+    const earned = gameState.combo.hit(this.time.now, points);
+    gameState.addScore(earned);
+    this.fx.floatText(x, y, `+${earned}`, '#ffe6a8', 14 + gameState.combo.multiplier * 2);
+    bus.emit('combo:changed', { count: gameState.combo.count, multiplier: gameState.combo.multiplier });
+  }
+
+  private deflect(shot: Phaser.GameObjects.Image, body: Phaser.Physics.Arcade.Body, facing: number): void {
+    shot.setData('deflected', true).setTint(0x8ff4ff);
+    const target = this.boss?.inCombat ? this.boss : undefined;
+    const speed = Math.max(420, body.velocity.length() * 1.7);
+    const angle = target ? Math.atan2(target.y - 10 - shot.y, target.x - shot.x) : facing > 0 ? 0 : Math.PI;
+    body.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+    audio.playSfx('deflect');
+    this.triggerHitStop(false);
+    this.fx.impact(shot.x, shot.y, 0x8ff4ff);
+    this.fxRing(shot.x, shot.y, 0x8ff4ff, 0.1, 1, 220);
+    this.scoreHit(60, shot.x, shot.y - 22);
+  }
+
+  private updateDeflectedShots(): void {
+    for (const obj of [...this.groups.hazardProjectiles.getChildren()]) {
+      const shot = obj as Phaser.GameObjects.Image;
+      if (!shot.getData('deflected')) continue;
+      if (this.boss?.inCombat && this.boss.reactBounds().contains(shot.x, shot.y)) {
+        this.boss.onDeflected();
+        shot.destroy();
+        continue;
+      }
+      const enemy = (this.groups.enemies.getChildren() as Enemy[]).find(
+        (e) => e.alive && Math.hypot(e.x - shot.x, e.y - 8 - shot.y) < 34,
+      );
+      if (enemy) {
+        this.strikeEnemy(enemy, 2, enemy.x);
+        shot.destroy();
+      }
+    }
   }
 
   clearHazardProjectiles(): void {
@@ -429,34 +593,9 @@ export class GameScene extends Phaser.Scene {
 
   private setupCamera(): void {
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, this.level.widthPx, Math.max(this.level.heightPx, GAME.HEIGHT));
-    const lerp = this.cameraLerpValue();
-    cam.startFollow(this.player, true, lerp, lerp);
-    cam.setDeadzone(120, 84);
-    if (!save.settings.reducedMotion) {
-      cam.fadeIn(180, 20, 18, 40);
-    }
-  }
-
-  /** Camera follow speed scaled by Settings → Camera Sensitivity. */
-  private cameraLerpValue(): number {
-    const sens = save.settings.cameraSensitivity ?? 1;
-    return Phaser.Math.Clamp(TUNING.cameraLerp * sens, 0.02, 1);
-  }
-
-  private applyCameraSensitivity(): void {
-    if (!this.cameras?.main) return;
-    const lerp = this.cameraLerpValue();
-    this.cameras.main.setLerp(lerp, lerp);
-  }
-
-  private updateCameraLookAhead(): void {
-    const targetOffset = -this.player.direction * TUNING.cameraLookAheadPx;
-    this.cameras.main.followOffset.x = Phaser.Math.Linear(
-      this.cameras.main.followOffset.x,
-      targetOffset,
-      0.08,
-    );
+    this.rig = new CameraRig(cam, this.level.widthPx, Math.max(this.level.heightPx, GAME.HEIGHT));
+    this.rig.snapTo({ x: this.player.x, y: this.player.y, direction: 1, velocityY: 0 });
+    if (!save.settings.reducedMotion) cam.fadeIn(220, 8, 6, 18);
   }
 
   private setupCollisions(): void {
@@ -547,7 +686,8 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.physics.add.overlap(this.player, this.groups.hazardProjectiles, (_p, proj) => {
-      const pObj = proj as Phaser.GameObjects.Arc;
+      const pObj = proj as Phaser.GameObjects.Image;
+      if (pObj.getData('deflected') || this.player.isInvulnerable(this.time.now)) return;
       const sx = pObj.x;
       pObj.destroy();
       this.damagePlayerFromHazard('hit', sx);
@@ -563,7 +703,8 @@ export class GameScene extends Phaser.Scene {
 
     if (this.level.goal) {
       this.physics.add.overlap(this.player, this.level.goal, () => {
-        this.completeLevel();
+        // The throne portal stays sealed until Umbra falls
+        if (!this.boss) this.completeLevel();
       });
     }
   }
@@ -607,6 +748,7 @@ export class GameScene extends Phaser.Scene {
     audio.playSfx('crystal');
     gameState.addCoin(1);
     this.spawnBurst(coin.x, coin.y, 0x5ee7ff, 6);
+    this.fxRing(coin.x, coin.y, 0x8ff4ff, 0.1, 0.5, 220);
   }
 
   private handleCheckpoint(shrine: CheckpointShrine): void {
@@ -617,7 +759,8 @@ export class GameScene extends Phaser.Scene {
     if (first) {
       audio.playSfx('checkpoint');
       this.hintDirector.onCheckpointActivated();
-      this.spawnBurst(shrine.x, shrine.y - 12, 0x5ee7ff, 14);
+      this.spawnBurst(shrine.x, shrine.y - 22, 0x5ee7ff, 16, TEX.fxShard);
+      this.fxRing(shrine.x, shrine.y - 22, 0x8ff4ff, 0.2, 2.2, 520);
       bus.emit('checkpoint:activated', {
         index: this.checkpoints.currentIndex,
         total: this.checkpoints.total,
@@ -636,12 +779,13 @@ export class GameScene extends Phaser.Scene {
     const stomping = player.body.velocity.y > 40 && player.body.bottom <= enemy.body.top + 18;
 
     if (stomping) {
-      enemy.kill();
       player.bounce();
-      audio.playSfx('stomp');
-      gameState.addScore(enemy.points);
-      this.spawnBurst(enemy.x, enemy.y, 0x9a6cff, 8);
-      this.shakeCamera(70, 0.0035);
+      if (enemy.stompable) {
+        this.strikeEnemy(enemy, 2, enemy.x);
+      } else {
+        audio.playSfx('clang');
+        this.fx.impact(player.x, player.body.bottom, 0xffd36b);
+      }
       return;
     }
 
@@ -658,9 +802,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (!this.player.hurt(fromX, now)) return;
+    gameState.combo.break();
+    bus.emit('combo:changed', { count: 0, multiplier: 1 });
     this.triggerHitStop(false);
-    this.shakeCamera(110, 0.005);
-    this.spawnBurst(this.player.x, this.player.y, 0xff5a6e, 6);
+    this.shakeCamera(140, 0.007);
+    this.spawnBurst(this.player.x, this.player.y - 10, 0xff5a6e, 12, TEX.fxShard);
+    if (!save.settings.reducedMotion) this.cameras.main.flash(120, 120, 10, 30);
 
     const outcome = gameState.applyHazardDamage(severity, false);
     if (outcome.isGameOver) {
@@ -745,6 +892,7 @@ export class GameScene extends Phaser.Scene {
     const tile = this.checkpoints.respawnTile();
     const worldPos = this.level.tileToWorld(tile.x, tile.y);
     this.player.respawnAt(worldPos.x, worldPos.y, this.time.now);
+    this.rig?.snapTo({ x: worldPos.x, y: worldPos.y, direction: this.player.direction, velocityY: 0 });
     if (!save.settings.reducedMotion) {
       this.cameras.main.flash(140, 94, 231, 255);
     }
@@ -788,6 +936,7 @@ export class GameScene extends Phaser.Scene {
       secretFound: gameState.secretFoundInLevel,
       timeMs: Math.round(gameState.levelElapsedMs),
       deaths: gameState.levelDeaths,
+      bestCombo: gameState.combo.best,
     });
 
     const next = nextLevel(this.levelDef.id);
@@ -838,6 +987,7 @@ export class GameScene extends Phaser.Scene {
       timeMs: Math.round(gameState.levelElapsedMs),
       secretFound: gameState.secretFoundInLevel,
       unlockedCharacter: unlockedGuardian,
+      bestCombo: gameState.combo.best,
       victoryEnding,
     };
 
@@ -913,27 +1063,40 @@ export class GameScene extends Phaser.Scene {
     }, ms);
   }
 
-  private shakeCamera(durationMs: number, intensity: number): void {
+  shakeCamera(durationMs: number, intensity: number): void {
     const mode = save.settings.screenShake;
     if (mode === 'off' || save.settings.reducedMotion) return;
     const mult = mode === 'low' ? 0.45 : 1;
-    this.cameras.main.shake(durationMs, intensity * mult);
+    this.cameras.main.shake(durationMs, (intensity * mult) / RENDER_SCALE);
   }
 
-  spawnBurst(x: number, y: number, tint: number, quantity: number): void {
+  /** Brief bullet-time for the biggest story beats. */
+  slowMotion(ms: number): void {
     if (save.settings.reducedMotion) return;
-    const emitter = this.add.particles(x, y, TEX.particle, {
-      speed: { min: 60, max: 190 },
-      angle: { min: 200, max: 340 },
-      lifespan: 380,
-      gravityY: 500,
-      scale: { start: 0.85, end: 0 },
-      alpha: { start: 1, end: 0 },
-      tint,
-      emitting: false,
-    });
-    emitter.setDepth(DEPTH.effects);
-    emitter.explode(Math.min(22, quantity));
-    this.time.delayedCall(500, () => emitter.destroy());
+    this.physics.world.timeScale = 3;
+    setTimeout(() => {
+      if (this.physics?.world) this.physics.world.timeScale = 1;
+    }, ms);
+  }
+
+  spawnBurst(x: number, y: number, tint: number, quantity: number, texture: string = TEX.particle): void {
+    this.fx.burst(x, y, tint, quantity, texture);
+  }
+
+  fxRing(x: number, y: number, tint: number, from: number, to: number, ms = 320): void {
+    this.fx.ring(x, y, tint, from, to, ms);
+  }
+
+  fxSlash(x: number, y: number, facing: number, step: number, tint: number, size = 1): void {
+    this.fx.slash(x, y, facing, step, tint, size);
+  }
+
+  fxDash(x: number, y: number, dx: number, dy: number, tint: number): void {
+    this.fx.dash(x, y, dx, dy, tint);
+  }
+
+  fxAssist(guardian: Exclude<CharacterId, 'arin'>, bossX: number): void {
+    const side = this.player.x < bossX ? -1 : 1;
+    this.fx.assist(guardian, CHARACTERS[guardian].accent, bossX + side * 78, this.player.y, -side);
   }
 }

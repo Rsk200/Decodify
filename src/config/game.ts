@@ -1,16 +1,19 @@
 /** Global game configuration. Change these and the whole game follows. */
 
 export const GAME = {
-  /** Internal render resolution (16:9). Scaled cleanly via Phaser.Scale.FIT. */
+  /** Logical canvas (16:9). `src/core/hd.ts` renders it at up to 1920×1080. */
   WIDTH: 960,
   HEIGHT: 540,
   /** Size of one tile, in pixels. */
   TILE_SIZE: 32,
   /** Physics steps per second. */
   FPS: 60,
-  FONT: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif',
-  DISPLAY_FONT: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif',
-  MONO: 'ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace',
+  FONT: 'Rajdhani, "Trebuchet MS", "Segoe UI", sans-serif',
+  DISPLAY_FONT: 'Cinzel, Georgia, "Times New Roman", serif',
+  /** Small technical captions. */
+  MONO: 'Rajdhani, "Trebuchet MS", "Segoe UI", sans-serif',
+  /** True monospace, only for the developer tuning panel. */
+  CODE: 'ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace',
 } as const;
 
 /** Draw order. Higher numbers render on top. */

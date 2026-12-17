@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
 import { bus } from '@/core/EventBus';
 import type { DialogueLine } from '@/models/dialogue';
+import { heroLook, portraitTexture } from '@/core/heroLook';
 import { save } from '@/systems/SaveManager';
 import { audio } from '@/views/audio/AudioView';
 import { Panel } from '@/views/ui/components/Panel';
@@ -34,20 +35,20 @@ export class DialogueBox extends Phaser.GameObjects.Container {
   private skipHoldMs = 0;
   private escHeld = false;
 
-  constructor(scene: Phaser.Scene, x = GAME.WIDTH / 2, y = GAME.HEIGHT - 86) {
+  constructor(scene: Phaser.Scene, x = GAME.WIDTH / 2, y = GAME.HEIGHT - 82) {
     super(scene, x, y);
 
-    const width = 760;
-    const height = 124;
+    const width = 800;
+    const height = 132;
     const panel = new Panel(scene, 0, 0, width, height, { accent: UI_COLORS.crystalCyan });
     scene.children.remove(panel);
     this.add(panel);
 
-    this.portraitImg = scene.add.image(-width / 2 + 48, 0, 'portrait-arin').setScale(1.5);
+    this.portraitImg = scene.add.image(-width / 2 + 66, 0, 'portrait-arin').setScale(2.5);
     this.speakerText = scene.add
-      .text(-width / 2 + 96, -height / 2 + 16, '', {
+      .text(-width / 2 + 128, -height / 2 + 13, '', {
         fontFamily: GAME.DISPLAY_FONT,
-        fontSize: '16px',
+        fontSize: '19px',
         fontStyle: 'bold',
         color: UI_COLORS.goldHex,
       })
@@ -63,12 +64,12 @@ export class DialogueBox extends Phaser.GameObjects.Container {
       .setVisible(false);
 
     this.bodyText = scene.add
-      .text(-width / 2 + 96, -12, '', {
+      .text(-width / 2 + 128, -18, '', {
         fontFamily: GAME.FONT,
-        fontSize: '17px',
+        fontSize: '21px',
         color: UI_COLORS.textHex,
-        wordWrap: { width: width - 134 },
-        lineSpacing: 6,
+        wordWrap: { width: width - 168 },
+        lineSpacing: 2,
       })
       .setOrigin(0, 0);
 
@@ -89,9 +90,9 @@ export class DialogueBox extends Phaser.GameObjects.Container {
     });
 
     const skipLabel = scene.add
-      .text(width / 2 - 18, -height / 2 + 16, 'Hold ESC skip', {
-        fontFamily: GAME.MONO,
-        fontSize: '11px',
+      .text(width / 2 - 18, -height / 2 + 16, 'hold ESC to skip', {
+        fontFamily: GAME.FONT,
+        fontSize: '14px',
         color: UI_COLORS.mutedHex,
       })
       .setOrigin(1, 0);
@@ -189,7 +190,8 @@ export class DialogueBox extends Phaser.GameObjects.Container {
       return;
     }
 
-    const portraitKey = `portrait-${line.portrait}`;
+    const portraitKey =
+      line.portrait === 'arin' ? portraitTexture(heroLook('arin')) : `portrait-${line.portrait}`;
     if (this.scene.textures.exists(portraitKey)) {
       this.portraitImg.setTexture(portraitKey);
     }

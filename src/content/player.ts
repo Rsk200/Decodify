@@ -1,32 +1,29 @@
+import { CREATURES } from '@/art/manifest';
+import { HERO_FRAME } from '@/art/rig';
 import { Player } from '@/entities/Player';
 import type { GameScene } from '@/scenes/GameScene';
 import type { CharacterId } from '@/types';
 
+/** Physics box shared by every Guardian, measured inside the sprite frame. */
 export interface PlayerSpec {
-  texture: string;
-  body: { width: number; height: number; offsetX: number; offsetY: number };
-  anims: {
-    idle: number[];
-    run: number[];
-    jump: number[];
-    fall: number[];
-    hurt: number[];
-  };
-  runFrameRate: number;
+  /** Distance from the sprite position to the soles of the feet. */
+  footDrop: number;
+  body: { width: number; height: number };
 }
 
 export const PLAYER_SPEC: PlayerSpec = {
-  texture: 'hero-arin',
-  body: { width: 16, height: 24, offsetX: 8, offsetY: 5 },
-  anims: {
-    idle: [0],
-    run: [1, 2, 3, 4],
-    jump: [5],
-    fall: [6],
-    hurt: [7],
-  },
-  runFrameRate: 12,
+  footDrop: 15,
+  body: { width: 18, height: 44 },
 };
+
+/** Vertical origin that puts `footDrop` pixels between the sprite position and its feet. */
+export const HERO_ORIGIN_Y = (HERO_FRAME.feetY - PLAYER_SPEC.footDrop) / HERO_FRAME.h;
+
+/** Origin for a ground creature whose position is the centre of the tile it stands in. */
+export function creatureOrigin(id: keyof typeof CREATURES, footDrop = 16): [number, number] {
+  const c = CREATURES[id];
+  return [c.ox / c.w, (c.oy - footDrop) / c.h];
+}
 
 /** Factory creating the multi-Guardian FSM Player controller. */
 export function createPlayer(
@@ -35,5 +32,5 @@ export function createPlayer(
   y: number,
   characterId: CharacterId = 'arin',
 ): Player {
-  return new Player(scene, x, y, PLAYER_SPEC, characterId);
+  return new Player(scene, x, y, characterId);
 }

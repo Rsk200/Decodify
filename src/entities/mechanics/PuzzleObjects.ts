@@ -1,8 +1,22 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
-import { TEX } from '@/core/textures';
+import { TEX, biomeForTheme } from '@/core/textures';
 import { Enemy } from '@/entities/Enemy';
 import type { ElementReactive } from '@/entities/mechanics/ElementReactive';
+import {
+  LAVA,
+  WATER,
+  addGlow,
+  dressBridge,
+  dressCascade,
+  dressCrust,
+  dressFlow,
+  dressGate,
+  dressIceFloor,
+  dressLiquid,
+  standOn,
+  staticBox,
+} from '@/entities/mechanics/surfaces';
 import { save } from '@/systems/SaveManager';
 import type { ElementType } from '@/types';
 import { audio } from '@/views/audio/AudioView';
@@ -23,7 +37,8 @@ export class CrumblingPlatform extends Phaser.Physics.Arcade.Sprite {
   private readonly homeY: number;
 
   constructor(scene: GameScene, x: number, y: number) {
-    super(scene, x, y, TEX.platform);
+    super(scene, x, y, TEX.platformVine);
+    if (biomeForTheme(scene.levelDef.theme) === 'inferno') this.setTint(0xc08068);
     this.homeX = x;
     this.homeY = y;
 
@@ -31,8 +46,10 @@ export class CrumblingPlatform extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     scene.groups.platforms.add(this);
 
-    this.setTint(0x6fd272).setDepth(DEPTH.platforms);
+    this.setDepth(DEPTH.platforms);
     this.body.setImmovable(true);
+    this.body.setSize(96, 14, false);
+    this.body.setOffset(0, 4);
     this.body.setAllowGravity(false);
     this.body.checkCollision.down = false;
     this.body.checkCollision.left = false;
@@ -62,7 +79,8 @@ export class CrumblingPlatform extends Phaser.Physics.Arcade.Sprite {
           if (!this.active) return;
           this.stateKey = 'gone';
           this.setPosition(this.homeX, this.homeY);
-          this.setAlpha(0.18);
+          this.setAlpha(0.14);
+          (this.scene as GameScene).spawnBurst(this.homeX, this.homeY, 0xa9793f, 12, TEX.fxShard);
           this.body.enable = false;
           this.scene.time.delayedCall(2600, () => {
             if (!this.active) return;
@@ -87,7 +105,7 @@ export class FallingStalactite extends Phaser.Physics.Arcade.Sprite {
   private readonly homeY: number;
 
   constructor(scene: GameScene, x: number, y: number) {
-    super(scene, x, y, TEX.spike);
+    super(scene, x, y, TEX.stalactite);
     this.homeX = x;
     this.homeY = y;
 
@@ -95,11 +113,12 @@ export class FallingStalactite extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     scene.groups.hitHazards.add(this);
 
-    this.setFlipY(true).setTint(0x7c8cf8).setDepth(DEPTH.hazards);
+    this.setOrigin(0.5, 0.4).setDepth(DEPTH.hazards);
     if (save.settings.colorBlindOutlines) this.setTint(0xff5a6e);
     this.body.setAllowGravity(false);
     this.body.setImmovable(true);
-    this.body.setSize(22, 18);
+    this.body.setSize(16, 30, false);
+    this.body.setOffset(8, 8);
   }
 
   override preUpdate(time: number, delta: number): void {
@@ -112,6 +131,7 @@ export class FallingStalactite extends Phaser.Physics.Arcade.Sprite {
       const dy = gs.player.y - this.y;
       if (dx < 68 && dy > 16 && dy < 280) {
         this.phase = 'telegraph';
+        gs.spawnBurst(this.x, this.y - 8, 0xb9b4e0, 5);
         this.scene.tweens.add({
           targets: this,
           x: { from: this.homeX - 2, to: this.homeX + 2 },
@@ -129,6 +149,8 @@ export class FallingStalactite extends Phaser.Physics.Arcade.Sprite {
     } else if (this.phase === 'falling') {
       if (this.y > this.homeY + 320 || gs.level.isSolidAt(this.x, this.y + 14)) {
         this.phase = 'cooldown';
+        audio.playSfx('stomp');
+        gs.spawnBurst(this.x, this.y + 10, 0x8f95d6, 14, TEX.fxShard);
         this.body.setVelocity(0, 0);
         this.setVisible(false);
         this.body.enable = false;
@@ -168,8 +190,11 @@ export class CrystalDashNode
     scene.registerReactive(this);
 
     this.setDepth(DEPTH.items);
-    this.body.setCircle(14);
-    this.body.updateFromGameObject();
+    staticBox(this, 40, 44, x, y + 22);
+    addGlow(this, 0x5ee7ff, 0.9, 0.55, DEPTH.items - 1);
+    if (!save.settings.reducedMotion) {
+      scene.tweens.add({ targets: this, angle: 90, duration: 2600, repeat: -1 });
+    }
   }
 
   onElement(element: ElementType): boolean {
@@ -186,6 +211,8 @@ export class CrystalDashNode
     this.cooldownUntil = now + 700;
 
     audio.playSfx('ability-crystal-dash');
+    gs.fxRing(this.x, this.y, 0x8ff4ff, 0.2, 1.7);
+    gs.spawnBurst(this.x, this.y, 0x8ff4ff, 12, TEX.fxShard);
     this.setTint(0xffd36b);
     this.scene.time.delayedCall(500, () => {
       if (this.active) this.clearTint();
@@ -220,8 +247,8 @@ export class CrystalBridge extends Phaser.GameObjects.Rectangle {
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     scene.level.solids.add(this);
-    this.setStrokeStyle(2, 0xffffff, 0.7).setDepth(DEPTH.platforms);
     this.body.enable = this.activeSolid;
+    dressBridge(this, col, () => this.activeSolid);
 
     scene.registerLinkedTarget(options.linkId, () => this.toggle(true));
   }
@@ -229,7 +256,6 @@ export class CrystalBridge extends Phaser.GameObjects.Rectangle {
   toggle(solid: boolean): void {
     this.activeSolid = solid;
     this.body.enable = solid;
-    this.setAlpha(solid ? 0.9 : 0.18);
   }
 }
 
@@ -249,13 +275,22 @@ export class FakeIllusionWall extends Phaser.GameObjects.Rectangle {
       0.96,
     );
     scene.add.existing(this);
-    this.setStrokeStyle(1, 0x485696, 0.6).setDepth(DEPTH.foregroundDecor);
+    this.setVisible(false);
+    const terrain = `${biomeForTheme(scene.levelDef.theme)}-terrain`;
+    const veil = scene.add.container(0, 0).setDepth(DEPTH.foregroundDecor - 2);
+    for (let i = 0; i < widthTiles; i++) {
+      for (let j = 0; j < heightTiles; j++) {
+        const px = x + (i - (widthTiles - 1) / 2) * GAME.TILE_SIZE;
+        const py = y + (j - (heightTiles - 1) / 2) * GAME.TILE_SIZE;
+        veil.add(scene.add.image(px, py, terrain, `b${i % 8},${j % 8}`).setTint(0xb8b2d0));
+      }
+    }
 
     const check = () => {
       if (!this.active || !scene.player) return;
       const b = this.getBounds();
       const inside = Phaser.Geom.Rectangle.Contains(b, scene.player.x, scene.player.y);
-      this.setAlpha(inside ? 0.18 : 0.94);
+      veil.setAlpha(Phaser.Math.Linear(veil.alpha, inside ? 0.12 : 1, 0.16));
     };
     scene.events.on('update', check);
     scene.events.once('shutdown', () => scene.events.off('update', check));
@@ -299,7 +334,7 @@ export class WaterVolume
     if (this.isHigh) this.y = this.highY;
 
     scene.add.existing(this);
-    this.setStrokeStyle(2, 0x7fd8ff, 0.75).setDepth(DEPTH.effects - 2);
+    dressLiquid(this, WATER, DEPTH.effects - 2);
     scene.waterVolumes.push(this);
     scene.registerReactive(this);
     scene.registerLinkedTarget(this.linkId, () => this.toggleLevel());
@@ -353,6 +388,7 @@ export class WaterValve
     this.linkId = linkId;
     scene.add.existing(this);
     this.setDepth(DEPTH.items);
+    addGlow(this, 0x3fa9ff, 0.9, 0.5, DEPTH.items - 1);
     scene.registerReactive(this);
   }
 
@@ -374,13 +410,15 @@ export class FloatingRaft extends Phaser.Physics.Arcade.Sprite {
   private readonly linkId: string;
 
   constructor(scene: GameScene, x: number, y: number, linkId = 'water-default') {
-    super(scene, x, y, TEX.platform);
+    super(scene, x, y, TEX.platformRaft);
     this.linkId = linkId;
     scene.add.existing(this);
     scene.physics.add.existing(this);
     scene.groups.platforms.add(this);
 
-    this.setTint(0x7fd8ff).setDepth(DEPTH.platforms);
+    this.setDepth(DEPTH.platforms);
+    this.body.setSize(96, 16, false);
+    this.body.setOffset(0, 4);
     this.body.setImmovable(true);
     this.body.setAllowGravity(false);
   }
@@ -417,13 +455,13 @@ export class SluiceGate extends Phaser.GameObjects.Rectangle {
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     scene.level.solids.add(this);
-    this.setStrokeStyle(2, options.accent ?? 0x3fa9ff, 0.9).setDepth(DEPTH.platforms);
     this.body.enable = !this.isOpen;
+    dressGate(this, options.accent ?? 0x3fa9ff, () => this.isOpen);
 
     scene.registerLinkedTarget(options.linkId, () => {
       this.isOpen = !this.isOpen;
       this.body.enable = !this.isOpen;
-      this.setAlpha(this.isOpen ? 0.18 : 0.96);
+      audio.playSfx('clang');
     });
   }
 }
@@ -440,6 +478,7 @@ export class FirePotHazard
   readonly isElementReactive = true as const;
   readonly acceptedElements: readonly ElementType[] = ['water'];
   private lit = true;
+  private readonly flare: Phaser.GameObjects.Image;
   private readonly linkId?: string;
 
   constructor(scene: GameScene, x: number, y: number, linkId?: string) {
@@ -450,10 +489,12 @@ export class FirePotHazard
     scene.groups.hitHazards.add(this);
     scene.registerReactive(this);
 
-    this.setDepth(DEPTH.hazards);
+    standOn(this, y + 16).setDepth(DEPTH.hazards);
+    this.flare = addGlow(this, 0xff7a2f, 1.2, 0.6, DEPTH.hazards - 1);
     this.body.setAllowGravity(false);
     this.body.setImmovable(true);
-    this.body.setSize(22, 24);
+    this.body.setSize(22, 32, false);
+    this.body.setOffset(5, 6);
   }
 
   onElement(element: ElementType): boolean {
@@ -461,6 +502,8 @@ export class FirePotHazard
     if (!this.lit) return true;
     this.lit = false;
     this.setTexture(TEX.firepotOut);
+    this.flare.setVisible(false);
+    (this.scene as GameScene).spawnBurst(this.x, this.y - 8, 0xdfe9f2, 12);
     this.body.enable = false;
     if (this.linkId) (this.scene as GameScene).fireLink(this.linkId);
     return true;
@@ -488,7 +531,7 @@ export class CurrentChannel extends Phaser.GameObjects.Rectangle {
     this.pushY = options.pushY ?? 0;
 
     scene.add.existing(this);
-    this.setStrokeStyle(1, options.color ?? 0x7fd8ff, 0.35).setDepth(DEPTH.decorBack);
+    dressFlow(this, options.color ?? 0xbff1ff, this.pushX, this.pushY, () => 0.5);
     scene.softZones.push(this);
   }
 
@@ -514,11 +557,16 @@ export class SpitterEnemy extends Enemy implements ElementReactive {
 
   constructor(scene: GameScene, x: number, y: number) {
     super(scene, x, y, TEX.spitter, 0);
+    this.setOrigin(30 / 64, 29 / 56).play('spitter-move');
+    this.hp = 2;
     this.body.setAllowGravity(false);
     this.body.setImmovable(true);
-    this.body.setSize(24, 24);
+    this.body.setSize(28, 26, false);
+    this.body.setOffset(16, 16);
     this.points = 120;
     scene.groups.enemies.add(this);
+    this.body.setAllowGravity(false);
+    this.body.setImmovable(true);
     scene.registerReactive(this);
   }
 
@@ -529,7 +577,7 @@ export class SpitterEnemy extends Enemy implements ElementReactive {
       this.setTint(0xbfefff);
       return true;
     }
-    this.kill();
+    (this.scene as GameScene).strikeEnemy(this, 2, this.x);
     return true;
   }
 
@@ -568,7 +616,7 @@ export class IceFloorStrip extends Phaser.GameObjects.Rectangle {
   constructor(scene: GameScene, x: number, y: number, widthTiles = 5) {
     super(scene, x, y - 13, widthTiles * GAME.TILE_SIZE, 6, 0xd9f7ff, 0.72);
     scene.add.existing(this);
-    this.setDepth(DEPTH.oneway + 1);
+    dressIceFloor(this);
     scene.iceStrips.push(this);
   }
 
@@ -601,21 +649,20 @@ export class FreezableWaterfall
     scene.level.solids.add(this);
     scene.registerReactive(this);
 
-    this.setStrokeStyle(2, 0xbfefff, 0.75).setDepth(DEPTH.platforms);
     this.body.enable = false;
+    dressCascade(this, () => this.body.enable);
   }
 
   onElement(element: ElementType): boolean {
     if (!this.acceptedElements.includes(element)) return false;
     this.unfreezeTimer?.remove(false);
     this.body.enable = true;
-    this.setFillStyle(0xd9f7ff, 0.94);
+    (this.scene as GameScene).spawnBurst(this.x, this.y, 0xdff6ff, 16, TEX.fxShard);
     audio.playSfx('ability-freeze-ray');
 
     this.unfreezeTimer = this.scene.time.delayedCall(3500, () => {
       if (!this.active) return;
       this.body.enable = false;
-      this.setFillStyle(0x3fa9ff, 0.42);
     });
     return true;
   }
@@ -660,7 +707,13 @@ export class RunicSaw
     this.setDepth(DEPTH.hazards + 1);
     this.body.setAllowGravity(false);
     this.body.setImmovable(true);
-    this.body.setSize(28, 28);
+    this.body.setSize(30, 30);
+    const rail = scene.add.graphics().setDepth(DEPTH.decorBack);
+    rail.lineStyle(5, 0x141226, 0.9).lineBetween(x, y, x + this.dxPx, y + this.dyPx);
+    rail.lineStyle(1.5, 0x8d97bb, 0.9).lineBetween(x, y, x + this.dxPx, y + this.dyPx);
+    for (const [rx, ry] of [[x, y], [x + this.dxPx, y + this.dyPx]]) {
+      rail.fillStyle(0x8d97bb, 1).fillCircle(rx, ry, 5).fillStyle(0xff4d6a, 1).fillCircle(rx, ry, 2);
+    }
   }
 
   get isFrozen(): boolean {
@@ -683,7 +736,7 @@ export class RunicSaw
       return;
     }
     if (this.texture.key !== TEX.saw) this.setTexture(TEX.saw);
-    this.angle += delta * 0.35;
+    this.angle += delta * 0.6;
     this.t += delta * 0.0022;
     const factor = (Math.sin(this.t) + 1) * 0.5;
     this.setPosition(this.startX + this.dxPx * factor, this.startY + this.dyPx * factor);
@@ -697,6 +750,7 @@ export class RunicSaw
  */
 export class BlizzardGustZone extends Phaser.GameObjects.Rectangle {
   private activeGust = false;
+  private gust = 0;
   readonly pushX: number;
 
   constructor(
@@ -711,7 +765,7 @@ export class BlizzardGustZone extends Phaser.GameObjects.Rectangle {
     this.pushX = (options.dir ?? -1) * 125;
 
     scene.add.existing(this);
-    this.setDepth(DEPTH.decorBack);
+    dressFlow(this, 0xf2fbff, this.pushX, 0, () => this.gust);
 
     const cycle = scene.time.addEvent({
       delay: 3600,
@@ -719,15 +773,15 @@ export class BlizzardGustZone extends Phaser.GameObjects.Rectangle {
       callback: () => {
         if (!this.active) return;
         // 500 ms visual telegraph
-        this.setFillStyle(0xbfefff, 0.16);
+        this.gust = 0.35;
         scene.time.delayedCall(500, () => {
           if (!this.active) return;
           this.activeGust = true;
-          this.setFillStyle(0xe6fbff, 0.26);
+          this.gust = 1;
           scene.time.delayedCall(1700, () => {
             if (!this.active) return;
             this.activeGust = false;
-            this.setFillStyle(0xbfefff, 0.05);
+            this.gust = 0;
           });
         });
       },
@@ -777,14 +831,14 @@ export class ObsidianWall
 
     if (icy) this.setTint(0xbfefff);
     this.setDepth(DEPTH.platforms);
-    this.body.setSize(30, 62);
-    this.body.updateFromGameObject();
+    staticBox(this, 34, 64, x, y + 16);
   }
 
   onElement(element: ElementType): boolean {
     if (!this.acceptedElements.includes(element)) return false;
     audio.playSfx('stomp');
-    (this.scene as GameScene).spawnBurst(this.x, this.y, 0xff7a2f, 12);
+    (this.scene as GameScene).spawnBurst(this.x, this.y, 0xff7a2f, 18, TEX.fxShard);
+    (this.scene as GameScene).shakeCamera(120, 0.004);
     this.destroy();
     return true;
   }
@@ -807,7 +861,7 @@ export class BrazierSwitch
     super(scene, x, y, TEX.brazierOff);
     this.linkId = linkId;
     scene.add.existing(this);
-    this.setDepth(DEPTH.items);
+    standOn(this, y + 16).setDepth(DEPTH.items);
     scene.registerReactive(this);
   }
 
@@ -816,6 +870,7 @@ export class BrazierSwitch
     if (this.lit) return true;
     this.lit = true;
     this.setTexture(TEX.brazierOn);
+    addGlow(this, 0xff8a2f, 1.5, 0.75, DEPTH.items - 1);
     audio.playSfx('checkpoint');
     (this.scene as GameScene).fireLink(this.linkId);
     return true;
@@ -837,7 +892,7 @@ export class LavaCrustStrip extends Phaser.GameObjects.Rectangle {
     scene.level.solids.add(this);
     scene.lavaCrusts.push(this);
 
-    this.setStrokeStyle(2, 0xff7a2f, 0.95).setDepth(DEPTH.tiles + 1);
+    dressCrust(this);
   }
 
   isBurningPlayer(scene: GameScene, time: number): boolean {
@@ -867,8 +922,7 @@ export class AshBarrier extends Phaser.Physics.Arcade.Image {
     scene.ashBarriers.push(this);
 
     this.setDepth(DEPTH.platforms);
-    this.body.setSize(22, 62);
-    this.body.updateFromGameObject();
+    staticBox(this, 26, 64, x, y + 16);
   }
 }
 
@@ -902,7 +956,7 @@ export class LavaPool extends Phaser.GameObjects.Rectangle {
     scene.groups.hazards.add(this);
     scene.lavaPools.push(this);
 
-    this.setStrokeStyle(2, 0xffd36b, 0.9).setDepth(DEPTH.hazards);
+    dressLiquid(this, LAVA, DEPTH.tiles - 1);
   }
 
   resetLava(): void {

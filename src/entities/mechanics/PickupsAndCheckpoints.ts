@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
 import { TEX } from '@/core/textures';
 import type { ElementReactive } from '@/entities/mechanics/ElementReactive';
+import { addGlow, standOn, staticBox } from '@/entities/mechanics/surfaces';
+import { HERO_ORIGIN_Y } from '@/content/player';
 import { gameState } from '@/systems/GameState';
 import { save } from '@/systems/SaveManager';
 import type { CharacterId, ElementType } from '@/types';
@@ -137,6 +139,7 @@ export class CheckpointShrine extends Phaser.Physics.Arcade.Sprite {
 
   constructor(scene: GameScene, x: number, y: number, index: number, tileX: number, tileY: number) {
     super(scene, x, y - 8, TEX.checkpointOff);
+    standOn(this, y + 16);
     this.checkpointIndex = index;
     this.tileX = tileX;
     this.tileY = tileY;
@@ -146,8 +149,7 @@ export class CheckpointShrine extends Phaser.Physics.Arcade.Sprite {
     scene.groups.checkpoints.add(this);
 
     this.setDepth(DEPTH.items);
-    this.body.setSize(28, 44);
-    this.body.updateFromGameObject();
+    staticBox(this, 30, 60, x, y + 16);
 
     if (gameState.activeCheckpointIndex >= index) {
       this.setActivatedVisual();
@@ -156,7 +158,13 @@ export class CheckpointShrine extends Phaser.Physics.Arcade.Sprite {
 
   setActivatedVisual(): void {
     this.activated = true;
+    if (this.texture.key === TEX.checkpointOn) return;
     this.setTexture(TEX.checkpointOn);
+    const light = addGlow(this, 0x5ee7ff, 1.7, 0.6, DEPTH.items - 1);
+    light.y -= 22;
+    if (!save.settings.reducedMotion) {
+      this.scene.tweens.add({ targets: light, alpha: 0.35, duration: 1200, yoyo: true, repeat: -1 });
+    }
   }
 }
 
@@ -170,12 +178,13 @@ export class CrystalDashShrine extends Phaser.Physics.Arcade.Sprite {
 
   constructor(scene: GameScene, x: number, y: number) {
     super(scene, x, y - 8, TEX.crystalShrine);
+    standOn(this, y + 16);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     scene.groups.shrines.add(this);
     this.setDepth(DEPTH.items);
-    this.body.setSize(30, 44);
-    this.body.updateFromGameObject();
+    staticBox(this, 40, 80, x, y + 16);
+    addGlow(this, 0x5ee7ff, 2.2, 0.6, DEPTH.items - 1);
   }
 
   awaken(scene: GameScene): void {
@@ -184,6 +193,11 @@ export class CrystalDashShrine extends Phaser.Physics.Arcade.Sprite {
     save.unlockCrystalDash();
     audio.playSfx('unlock-fanfare');
     scene.player.refillDash();
+    // The shard answers: Arin's armour grows out of the crystal
+    scene.player.refreshLook();
+    scene.fxRing(scene.player.x, scene.player.y - 12, 0xffffff, 0.2, 3, 600);
+    scene.spawnBurst(scene.player.x, scene.player.y - 12, 0x8ff4ff, 22, TEX.fxShard);
+    scene.slowMotion(500);
     scene.notifyAbilityUnlocked(
       'Crystal Dash Awakened! Press SHIFT (or RB) to dash in 8 directions!',
     );
@@ -215,6 +229,7 @@ export class GuardianPrison
     options: { guardian: Exclude<CharacterId, 'arin'>; linkId?: string; seals?: number },
   ) {
     super(scene, x, y - 12, TEX.prison);
+    standOn(this, y + 16);
     this.guardian = options.guardian;
     this.linkId = options.linkId ?? `prison-${options.guardian}`;
     this.remainingSeals = Math.max(1, options.seals ?? 1);
@@ -239,11 +254,13 @@ export class GuardianPrison
     this.setTint(tint).setDepth(DEPTH.npcs + 1);
 
     this.trappedHero = scene.add
-      .sprite(x, y - 10, `hero-${this.guardian}`, 0)
+      .sprite(x, y + 1, `hero-${this.guardian}`, 0)
+      .setOrigin(0.5, HERO_ORIGIN_Y)
+      .setFlipX(true)
       .setDepth(DEPTH.npcs);
+    addGlow(this, tint, 2, 0.55, DEPTH.npcs - 1);
 
-    this.body.setSize(44, 52);
-    this.body.updateFromGameObject();
+    staticBox(this, 60, 100, x, y + 16);
   }
 
   onElement(element: ElementType): boolean {
@@ -257,6 +274,9 @@ export class GuardianPrison
     if (this.freed) return;
     this.remainingSeals -= 1;
     audio.playSfx('checkpoint');
+    const scene = this.scene as GameScene;
+    scene.fxRing(this.x, this.y, 0xffffff, 0.3, 1.8);
+    scene.spawnBurst(this.x, this.y, 0xdff6ff, 14, TEX.fxShard);
     if (this.remainingSeals <= 0) {
       this.freed = true;
       this.trappedHero.destroy();

@@ -3,6 +3,7 @@ import { GAME, SCENES } from '@/config/game';
 import { router } from '@/routes/SceneRouter';
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
+import { addBackdrop, addDrift, addHero } from '@/views/ui/cinema';
 import { UI_COLORS } from '@/views/ui/theme';
 
 const CREDIT_LINES = [
@@ -30,8 +31,9 @@ const CREDIT_LINES = [
   'Strict Model-View-Controller (MVC) Architecture',
   '',
   'ART & AUDIO',
-  '100% Original Procedural Canvas 2D Pixel Art',
-  '100% Original Web Audio API Procedural Music & SFX',
+  'Every character, realm and effect painted in code by the team',
+  'Original Web Audio music and sound effects',
+  'Cinzel by Natanael Gama and Rajdhani by Indian Type Foundry (SIL OFL)',
   'Starter Kit Baseline by Forkship / Decode December Organizers',
   '',
   'Thank you for playing!',
@@ -53,7 +55,10 @@ export class CreditsScene extends Phaser.Scene {
     router.revealIn(this, 160);
     audio.playMusic('ending');
 
-    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase).setOrigin(0);
+    addBackdrop(this, 'aqueduct', 0.6, 200);
+    addDrift(this);
+    addHero(this, 112, 500, 'arin-awakened', 2.7, { light: 0x5ee7ff });
+    addHero(this, GAME.WIDTH - 112, 440, 'ember', 2.3, { light: 0xff7a2f, flip: true });
 
     this.container = this.add.container(GAME.WIDTH / 2, GAME.HEIGHT + 24);
     CREDIT_LINES.forEach((line, idx) => {
@@ -61,11 +66,12 @@ export class CreditsScene extends Phaser.Scene {
       const t = this.add
         .text(0, idx * 30, line, {
           fontFamily: isHeader ? GAME.DISPLAY_FONT : GAME.FONT,
-          fontSize: idx === 0 ? '36px' : isHeader ? '16px' : '15px',
+          fontSize: idx === 0 ? '46px' : isHeader ? '19px' : '18px',
           fontStyle: isHeader ? 'bold' : 'normal',
           color: idx === 0 ? UI_COLORS.goldHex : isHeader ? UI_COLORS.crystalCyanHex : UI_COLORS.textHex,
         })
         .setOrigin(0.5);
+      if (idx === 0) t.y -= 18;
       this.container.add(t);
     });
 

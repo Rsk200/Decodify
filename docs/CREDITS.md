@@ -8,20 +8,21 @@
 | **Mohammad Talha** | [@Talha01-cyber](https://github.com/Talha01-cyber) | Level Design, Guardian Mechanics, Boss Encounter & Polish |
 | **Rakibul Hasan** | [@sojunrakib](https://github.com/sojunrakib) | UI/UX Design System, Narrative, Procedural Art/Audio & AI Integration |
 
-Every visual sprite, biome tileset, UI frame, particle, music loop, and sound effect in **Decodify — The Five Guardians: Rise of the Lost Kingdom** is either generated procedurally in-engine by our own code or shipped with the official `Decodify_Starter` repository.
+Every sprite, realm, UI frame, particle, piece of music and sound effect in **Decodify — The Five Guardians: Rise of the Lost Kingdom** is our own work, produced by code in this repository. The exceptions are the two open-licensed fonts below and the demo sprites shipped with the official `Decodify_Starter` repository.
 
 ## 1. Visual Assets & Fonts
 
 | Asset | Author / Source | License | Location |
 | :--- | :--- | :--- | :--- |
-| Guardian Spritesheets (`Arin`, `Aqua`, `Frost`, `Ember`), Boss `Umbra`, `Pip`, Portraits, Biome Tilesets (`forest`, `cavern`, `aqueduct`, `citadel`, `inferno`), Checkpoints, Pickups & `ElementReactive` Props | Original procedural HTML5 Canvas 2D code | MIT (Original Hackathon Work) | `src/core/textures.ts` |
-| 4-Layer Biome Parallax, God-Rays, Aurora & Ambient Particle Systems | Original Phaser Graphics & Particle code | MIT (Original Hackathon Work) | `src/core/background.ts` |
+| Guardian animation sheets, key art and portraits (`Arin` in three forms, `Aqua`, `Frost`, `Ember`), `Umbra`, enemies, keepers, `Pip`, terrain and props | Original canvas painters, baked with `npm run art:bake` | MIT (Original Hackathon Work) | `src/art/`, `public/art/` |
+| Five painted parallax realms, world map and ambient particle systems | Original code | MIT (Original Hackathon Work) | `src/art/scenery.ts`, `src/core/background.ts`, `src/core/worldMap.ts` |
 | Starter Demo Sprites (`demo-hero.png`, `demo-npc.png`, `demo-enemy.png`) | Forkship / Decode December Organizers (`Decodify_Starter`) | Starter Kit License | `public/assets/` |
-| Typography (`Trebuchet MS`, `Segoe UI`, `Cascadia Mono`, system UI & monospace stacks) | OS System Font Stack (zero external font files bundled) | N/A (System Stack) | `src/config/game.ts` |
+| Cinzel (700, 900) | Natanael Gama | SIL Open Font License 1.1 | `public/fonts/` (`OFL-Cinzel.txt`) |
+| Rajdhani (600, 700) | Indian Type Foundry | SIL Open Font License 1.1 | `public/fonts/` (`OFL-Rajdhani.txt`) |
 
 ## 2. Music & Sound Effects
 
 | Asset | Author / Source | License | Location |
 | :--- | :--- | :--- | :--- |
-| 10 Procedural World & Boss Music Loops (`title`, `forest`, `cavern`, `aqueduct`, `citadel`, `inferno`, `boss1`, `boss2`, `boss3`, `ending`) with 800 ms crossfade & -6 dB dialogue ducking | Original Web Audio API Synthesizer | MIT (Original Hackathon Work) | `src/views/audio/AudioView.ts` |
+| 10 arranged pieces (`title`, `forest`, `cavern`, `aqueduct`, `citadel`, `inferno`, `boss1`, `boss2`, `boss3`, `ending`) | Original score played by a Web Audio synthesizer | MIT (Original Hackathon Work) | `src/views/audio/score.ts`, `AudioView.ts` |
 | Per-Guardian Elemental SFX Palettes (`crystal`, `water`, `ice`, `fire`), UI Feedback, Checkpoints, Pickups & Footsteps (±5% pitch jitter) | Original Web Audio API Synthesizer | MIT (Original Hackathon Work) | `src/views/audio/AudioView.ts` |

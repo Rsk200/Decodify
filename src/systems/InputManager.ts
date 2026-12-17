@@ -5,7 +5,7 @@ import type { KeyBindings } from '@/types';
  * Global input abstraction supporting:
  *  - Keyboard (default WASD / Arrows + user-rebindable keys stored in SaveManager)
  *  - On-screen touch controls
- *  - Standard HTML5 Gamepad (Left stick / D-pad, A=Jump, X=Primary, B=Secondary, RB/RT=Dash, Start=Pause)
+ *  - Standard HTML5 Gamepad (Left stick / D-pad, A=Jump, X=Primary, Y=Secondary, B/LB=Strike, RB/RT=Dash, Start=Pause)
  *  - Automatic keyboard vs gamepad prompt glyph detection (§5.3)
  */
 
@@ -16,6 +16,7 @@ const BASE_JUMP = ['Space', 'KeyZ', 'KeyW', 'ArrowUp'];
 const BASE_DASH = ['ShiftLeft', 'ShiftRight', 'KeyC'];
 const BASE_PRIMARY = ['KeyE', 'KeyJ'];
 const BASE_SECONDARY = ['KeyQ', 'KeyK'];
+const BASE_STRIKE = ['KeyF', 'KeyX', 'KeyL'];
 
 export function formatKeyGlyph(code: string): string {
   return code
@@ -28,16 +29,27 @@ export function formatKeyGlyph(code: string): string {
     .toUpperCase();
 }
 
+const NO_TOUCH = {
+  left: false,
+  right: false,
+  jump: false,
+  dash: false,
+  primary: false,
+  strike: false,
+};
+export type TouchAction = keyof typeof NO_TOUCH;
+
 class InputManager {
   private held = new Set<string>();
   private jumpQueued = false;
   private dashQueued = false;
   private primaryQueued = false;
   private secondaryQueued = false;
+  private strikeQueued = false;
   private assistQueued: 1 | 2 | 3 | null = null;
 
-  private touch = { left: false, right: false, jump: false, dash: false, primary: false };
-  private padPrev = { jump: false, dash: false, primary: false, secondary: false, pause: false };
+  private touch = { ...NO_TOUCH };
+  private padPrev = { jump: false, dash: false, primary: false, secondary: false, strike: false };
   private _usingGamepad = false;
   private captureNextCallback: ((code: string) => void) | null = null;
 
@@ -70,7 +82,7 @@ class InputManager {
     return custom ? [...new Set([custom, ...fallbacks])] : fallbacks;
   }
 
-  glyphFor(action: 'jump' | 'dash' | 'primary' | 'secondary'): string {
+  glyphFor(action: 'jump' | 'dash' | 'primary' | 'secondary' | 'strike'): string {
     if (this._usingGamepad) {
       switch (action) {
         case 'jump':
@@ -81,6 +93,8 @@ class InputManager {
           return '(Y)';
         case 'dash':
           return '(RB)';
+        case 'strike':
+          return '(B)';
       }
     }
     const code = save.settings.bindings?.[action] ?? 'KeyE';
@@ -97,6 +111,7 @@ class InputManager {
       BASE_DASH.includes(code) ||
       BASE_PRIMARY.includes(code) ||
       BASE_SECONDARY.includes(code) ||
+      BASE_STRIKE.includes(code) ||
       Object.values(b).includes(code)
     );
   }
@@ -128,6 +143,7 @@ class InputManager {
       if (this.keysFor('primary', BASE_PRIMARY).includes(event.code)) this.primaryQueued = true;
       if (this.keysFor('secondary', BASE_SECONDARY).includes(event.code))
         this.secondaryQueued = true;
+      if (this.keysFor('strike', BASE_STRIKE).includes(event.code)) this.strikeQueued = true;
     }
   };
 
@@ -139,7 +155,7 @@ class InputManager {
 
   private onBlur = (): void => {
     this.held.clear();
-    this.touch = { left: false, right: false, jump: false, dash: false, primary: false };
+    this.touch = { ...NO_TOUCH };
   };
 
   /** Analog deadzone from Settings → Gamepad Deadzone. */
@@ -168,10 +184,11 @@ class InputManager {
 
     const j = Boolean(pad.buttons[0]?.pressed);
     const p = Boolean(pad.buttons[2]?.pressed);
-    const s = Boolean(pad.buttons[3]?.pressed || pad.buttons[1]?.pressed);
+    const s = Boolean(pad.buttons[3]?.pressed);
+    const k = Boolean(pad.buttons[1]?.pressed || pad.buttons[4]?.pressed);
     const d = Boolean(pad.buttons[5]?.pressed || pad.buttons[7]?.pressed);
 
-    if (j || p || s || d || Math.abs(pad.axes[0] ?? 0) > this.deadzone) {
+    if (j || p || s || d || k || Math.abs(pad.axes[0] ?? 0) > this.deadzone) {
       this._usingGamepad = true;
     }
 
@@ -179,11 +196,13 @@ class InputManager {
     if (p && !this.padPrev.primary) this.primaryQueued = true;
     if (s && !this.padPrev.secondary) this.secondaryQueued = true;
     if (d && !this.padPrev.dash) this.dashQueued = true;
+    if (k && !this.padPrev.strike) this.strikeQueued = true;
 
     this.padPrev.jump = j;
     this.padPrev.primary = p;
     this.padPrev.secondary = s;
     this.padPrev.dash = d;
+    this.padPrev.strike = k;
   }
 
   get left(): boolean {
@@ -248,17 +267,25 @@ class InputManager {
     return true;
   }
 
+  consumeStrike(): boolean {
+    this.pollGamepadTriggers();
+    if (!this.strikeQueued) return false;
+    this.strikeQueued = false;
+    return true;
+  }
+
   consumeAssist(): 1 | 2 | 3 | null {
     const v = this.assistQueued;
     this.assistQueued = null;
     return v;
   }
 
-  setTouch(action: 'left' | 'right' | 'jump' | 'dash' | 'primary', down: boolean): void {
+  setTouch(action: TouchAction, down: boolean): void {
     this.touch[action] = down;
     if (action === 'jump' && down) this.jumpQueued = true;
     if (action === 'dash' && down) this.dashQueued = true;
     if (action === 'primary' && down) this.primaryQueued = true;
+    if (action === 'strike' && down) this.strikeQueued = true;
   }
 
   /** Flush transient input buffers on respawn/scene transitions (§10.3). */
@@ -267,6 +294,7 @@ class InputManager {
     this.dashQueued = false;
     this.primaryQueued = false;
     this.secondaryQueued = false;
+    this.strikeQueued = false;
     this.assistQueued = null;
   }
 

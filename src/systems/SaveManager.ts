@@ -257,6 +257,7 @@ export class SaveManager {
       secretFound: boolean;
       timeMs: number;
       deaths: number;
+      bestCombo?: number;
     },
   ): void {
     if (!this.data.completedLevels.includes(levelId)) {
@@ -281,6 +282,7 @@ export class SaveManager {
       secretFound: Boolean(prevStat?.secretFound || stats.secretFound),
       bestTimeMs,
       deaths: prevStat ? Math.min(prevStat.deaths, stats.deaths) : stats.deaths,
+      bestCombo: Math.max(prevStat?.bestCombo ?? 0, stats.bestCombo ?? 0),
     };
     this.persist();
   }

@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Phaser-3.90-ffd36b?style=flat-square&labelColor=141228" alt="Phaser 3.90" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3fa9ff?style=flat-square&labelColor=141228" alt="TypeScript 5.9" />
   <img src="https://img.shields.io/badge/Vite-8.4-bfefff?style=flat-square&labelColor=141228" alt="Vite 8.4" />
-  <img src="https://img.shields.io/badge/Unit%20Tests-44%20Passing-3ddc97?style=flat-square&labelColor=141228" alt="44 Unit Tests Passing" />
+  <img src="https://img.shields.io/badge/Unit%20Tests-56%20Passing-3ddc97?style=flat-square&labelColor=141228" alt="56 Unit Tests Passing" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ff7a2f?style=flat-square&labelColor=141228" alt="MIT License" /></a>
 </p>
 
@@ -57,19 +57,19 @@
     <td align="center" width="50%">
       <img src="docs/screenshots/title.png" alt="Title Screen" /><br />
       <b>Title Screen &amp; Four Guardians</b><br />
-      <sub>Moonlit pine-forest parallax, Web Audio theme &amp; quick keyboard/gamepad navigation</sub>
+      <sub>Painted key art, original theme music &amp; quick keyboard/gamepad navigation</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/prologue.png" alt="Story Prologue" /><br />
       <b>Elder Lumen Illustrated Prologue</b><br />
-      <sub>5-panel illustrated story intro with typewriter narration &amp; radial hold-to-skip</sub>
+      <sub>5 painted tableaux with typewriter narration &amp; radial hold-to-skip</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/world-map.png" alt="Kingdom World Map" /><br />
       <b>Kingdom World Map (<kbd>U</kbd> Judge Mode)</b><br />
-      <sub>5 interactive biome nodes, Guardian switcher, run stats &amp; Chapter Two fog teaser</sub>
+      <sub>Five painted realms that regain their light, stage ranks, Guardian switcher &amp; Chapter Two fog teaser</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/level1-forest.png" alt="Forgotten Forest Gameplay" /><br />
@@ -81,12 +81,24 @@
     <td align="center" width="50%">
       <img src="docs/screenshots/boss-umbra.png" alt="Boss Umbra Fight" /><br />
       <b>Stage <code>1-5</code>: 3-Phase Boss — Umbra, the Dark King</b><br />
-      <sub>Telegraphed shadow blades, shattered arena &amp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Guardian Call assists</sub>
+      <sub>Sword combat, deflectable orbs, shockwaves &amp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Guardian Call assists</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/reunion-ending.png" alt="Reunion Ending" /><br />
       <b>Reunion Cinematic — Restoring the Crystal Core</b><br />
       <sub>Four elemental beams restore the Core before the Chapter Two cliffhanger</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/level3-aqueduct.png" alt="Sunken Aqueduct Gameplay" /><br />
+      <b>Stage <code>1-3</code>: Sunken Aqueduct</b><br />
+      <sub>Aqua strikes between a Fallen Sentinel, a Wraith and spitting scale-fish</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/level4-citadel.png" alt="Frozen Citadel Gameplay" /><br />
+      <b>Stage <code>1-4</code>: Frozen Citadel</b><br />
+      <sub>Frost crosses ice floors and freezable waterfalls under the aurora</sub>
     </td>
   </tr>
 </table>
@@ -99,11 +111,11 @@
 | :--- | :--- |
 | **Game Identity** | Preserved **Decodify** across the Title Screen, browser `<title>`, `package.json`, and documentation while expanding the universe into *The Five Guardians* |
 | **End-to-End Flow** | Complete playable arc: Boot → Prologue → World Map → Stages `1-1` to `1-5` → 3-Phase Final Boss → Reunion Ending → Credits |
-| **5 Handcrafted Realms** | 5 original stages with per-biome parallax scenery, safe Checkpoint Shrines (`<= 3` per stage), secret rooms, and validated jump/ability gap reachability |
-| **4 Playable Guardians** | Distinct movement physics & abilities per hero, **18 element-reactive puzzle & hazard types**, **Pip** adaptive 3-tier hints, and **Boss Umbra** |
-| **Craft, Art & Audio** | Custom pixel-art Guardians/boss/tiles, 4-layer parallax, zero-dependency Web Audio music & per-Guardian SFX (`-6 dB` dialogue ducking, <kbd>M</kbd> mute), hit-stop & corner correction |
+| **5 Handcrafted Realms** | 5 original stages (116 to 120 tiles long) with painted parallax scenery, 3 Checkpoint Shrines each, combat arenas, secret rooms, and validated gap reachability |
+| **4 Playable Guardians** | Distinct movement physics & abilities per hero, a shared sword combo with projectile deflection, element-reactive puzzles, 4 enemy types, **Pip** adaptive 3-tier hints, and **Boss Umbra** |
+| **Craft, Art & Audio** | HD hand-coded characters with 40-pose animation sheets, five painted realms rendered at up to 1080p, original arranged music & layered SFX (dialogue ducking, <kbd>M</kbd> mute), combo meter, stage ranks & hit-stop |
 | **Adaptive AI (`+15%`)** | Non-blocking `AiController` over `src/ai/client.ts` with `1.5–2.5 s` timeouts, content guard, caching, rate-limiting, and **instant zero-error offline fallback** |
-| **Verified Engineering** | `npm run check` passes locally and in GitHub Actions: 5 valid levels, strict `tsc --noEmit`, 44 unit tests, and clean `dist/` build (plus 5 Playwright E2E scenarios via `npm run test:e2e`) |
+| **Verified Engineering** | `npm run check` passes locally and in GitHub Actions: 5 valid levels, strict `tsc --noEmit`, 56 unit tests, and clean `dist/` build (plus 7 Playwright E2E scenarios via `npm run test:e2e`) |
 
 ---
 
@@ -158,6 +170,30 @@ Every Guardian runs on a shared **11-state FSM controller** (`Idle`, `Run`, `Jum
 
 ---
 
+### Arin's three forms
+
+Arin is not quite human: a hooded wanderer whose body changes as the story grants new power.
+
+1. **Wanderer** (`1-1`): cloak, leather and a borrowed blade.
+2. **Shardbound** (after the Crystal Shrine in `1-2`): crystal armour grows where the shard took hold, and **Crystal Dash** unlocks.
+3. **Crystal Guardian** (Umbra's final phase): wings and crown of living crystal, the fifth seat awakened.
+
+## Combat, Combos & Ranks
+
+- **Strike** works for every Guardian and tints to their element. A second press chains into a heavier blow.
+- **Deflect** Umbra's orbs and spitter darts with a well-timed strike. A returned orb opens Umbra's guard.
+- **Combo:** each hit, stomp or deflect within 2.8 s extends the chain, up to a ×4 score multiplier. Taking damage ends it.
+- **Ranks:** each stage is graded S, A, B or C from crystals, falls, time, the secret shard and best combo. Ranks appear on the World Map.
+
+| Enemy | Behaviour | How to beat it |
+| :--- | :--- | :--- |
+| **Husk** (`enemy.walker`) | Patrols ledges | Strike or stomp |
+| **Scale-fish** (`enemy.spitter`) | Spits darts | Bubble Shield, or deflect the dart back |
+| **Wraith** (`enemy.wraith`) | Flashes red, then swoops | Cut it mid-swoop for a one-hit kill |
+| **Fallen Sentinel** (`enemy.sentinel`) | Shield blocks every frontal cut | Strike from behind, after its spear thrust, or melt the shield with fire |
+
+---
+
 ## Chapter One — Five Realms & Final Boss
 
 | Stage | Realm | Lead Guardian | Signature Mechanics & Story Beat |
@@ -178,8 +214,9 @@ All menus and gameplay support **Keyboard**, **Mouse**, **Touch**, and **HTML5 G
 | :--- | :--- | :--- | :--- |
 | **Move / Swim** | <kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> (<kbd>W</kbd> <kbd>S</kbd> swim) | Left Stick / D-Pad | Rebindable in Settings |
 | **Jump / Confirm** | <kbd>Space</kbd> <kbd>W</kbd> <kbd>Z</kbd> <kbd>↑</kbd> (<kbd>Enter</kbd> in menus) | `A` / Cross | Variable jump height; wall-jump with Frost |
+| **Strike** | <kbd>F</kbd> <kbd>X</kbd> or <kbd>L</kbd> | `B` / `LB` | Press twice for the heavy finisher; also deflects enemy projectiles |
 | **Primary Ability** | <kbd>E</kbd> or <kbd>J</kbd> | `X` / Square | Tide Pulse / Freeze Ray / Fire Blast |
-| **Secondary Ability** | <kbd>Q</kbd> or <kbd>K</kbd> | `Y` / Triangle (`B` back) | Bubble Shield / Ice Block / Heat Aura |
+| **Secondary Ability** | <kbd>Q</kbd> or <kbd>K</kbd> | `Y` / Triangle | Bubble Shield / Ice Block / Heat Aura |
 | **Elemental Dash** | <kbd>Shift</kbd> or <kbd>C</kbd> | `RB` / `RT` | Crystal Dash, Water Glide, Ice Slide, Flame Dash |
 | **Switch Guardian** | <kbd>Tab</kbd> (<kbd>C</kbd> on World Map) | — | Cycles unlocked Guardians |
 | **Boss Guardian Call** | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> *(Phase 3 Boss)* | — | Summons Aqua (<kbd>1</kbd>), Frost (<kbd>2</kbd>), Ember (<kbd>3</kbd>) assists |
@@ -203,7 +240,7 @@ All menus and gameplay support **Keyboard**, **Mouse**, **Touch**, and **HTML5 G
 | Severity | Hazard Examples | Telegraph | Gameplay Effect |
 | :--- | :--- | :---: | :--- |
 | **Lethal** | Bottomless pits, molten `lava.pool`, `spike` beds | Static / `300 ms` | Lose `1` Heart → safe respawn prompt at last lit Checkpoint (`1.0 s` i-frames) |
-| **Hit** | Patrol walkers, `enemy.spitter` darts, `stalactite.falling`, `hazard.saw`, `hazard.firepot`, bare `lava.crust`, Umbra blades | `260–420 ms` | Absorbed by **Bubble Shield**, or `-1` Heart in-place with knockback, `60 ms` hit-stop & `1.2 s` flicker i-frames |
+| **Hit** | Husks, wraiths, sentinels, `enemy.spitter` darts, `stalactite.falling`, `hazard.saw`, `hazard.firepot`, bare `lava.crust`, Umbra blades | `260–420 ms` | Absorbed by **Bubble Shield**, or `-1` Heart in-place with knockback, `60 ms` hit-stop & `1.2 s` flicker i-frames |
 | **Soft** | `current.channel`, `hazard.blizzard` wind gusts | `>= 450 ms` | Velocity push only — never deducts Hearts |
 
 ---
@@ -225,7 +262,7 @@ Built strictly atop `src/ai/client.ts` (`ask`) via `src/controllers/AiController
 flowchart LR
   M["Models (src/models/)\nPure TS · Zero Phaser\nCharacters · Tuning · Lives\nCheckpoints · Hints · Save v2"]
   C["Controllers (src/controllers/)\nAiController · HintDirector (Pip)\nInputManager · Scene Orchestration"]
-  V["Views (src/views/ & src/scenes/)\nUI Theme & Widgets · 13 Scenes\nProcedural Pixel Art · WebAudio Synth"]
+  V["Views (src/views/ & src/scenes/)\nUI Theme & Widgets · 13 Scenes\nPainted HD Art · WebAudio Synth"]
   R["Routes (src/routes/)\nSceneRouter\nLocked <=350ms Wipes"]
 
   R --> C
@@ -244,6 +281,7 @@ src/
 │   ├── ui/        Design tokens (theme.ts) + Panel, DialogueBox, HeartBar, AbilitySlot,
 │   │              CheckpointPips, HintBubble, BossHealthBar
 │   └── audio/     Zero-dependency Web Audio procedural music & per-Guardian SFX engine
+├── art/           Canvas painters for every character, prop and realm (npm run art:bake)
 ├── entities/      11-state Player FSM, ElementReactive puzzle props, 3-phase UmbraBoss
 ├── levels/        worlds.ts + world1/1-1.json .. 1-5.json
 └── scenes/        Boot, StoryIntro, Title, LevelSelect (World Map), Settings, Game,
@@ -271,8 +309,9 @@ Open `http://localhost:5173/` and press <kbd>Enter</kbd> twice to jump straight 
 | `npm run dev` | Start Vite dev server + `/llm` proxy on `http://localhost:5173/` |
 | `npm run validate` | Validate all 5 levels (grid bounds, safe checkpoints `<= 3`, gap reachability) |
 | `npm run typecheck` | Strict `tsc --noEmit` check across all modules |
-| `npm test` | Run all 8 Vitest unit test suites (44 tests) |
-| `npm run test:e2e` | Run all 5 Playwright Chromium end-to-end scenarios |
+| `npm test` | Run all 11 Vitest unit test suites (56 tests) |
+| `npm run test:e2e` | Run all 7 Playwright Chromium end-to-end scenarios |
+| `npm run art:bake` | Repaint `src/art/` into `public/art/*.webp` (only after editing painters) |
 | `npm run build` | Build production static bundle into `dist/` |
 | **`npm run check`** | **Full submission gate:** `Decodify` identity + secret scan + `validate` + `typecheck` + `test` + `build` |
 
@@ -281,5 +320,6 @@ Open `http://localhost:5173/` and press <kbd>Enter</kbd> twice to jump straight 
 ## Credits & License
 
 - **Starter Kit Baseline:** Forkship / Decode December Hackathon (`Decodify_Starter`), including `public/assets/demo-*.png` reference sheets.
-- **Art & Audio:** 100% original procedural HTML5 Canvas 2D pixel art (`src/core/textures.ts`, `src/core/background.ts`) and Web Audio API synthesis (`src/views/audio/AudioView.ts`).
+- **Art & Audio:** original work. Characters, realms, props and effects are painted by our own canvas code in `src/art/` and baked to `public/art/`. Music (`src/views/audio/score.ts`) and SFX are synthesized with the Web Audio API.
+- **Fonts:** [Cinzel](https://fonts.google.com/specimen/Cinzel) by Natanael Gama and [Rajdhani](https://fonts.google.com/specimen/Rajdhani) by Indian Type Foundry, both under the SIL Open Font License 1.1 (licence texts in `public/fonts/`).
 - Full asset & audio attribution in [docs/CREDITS.md](docs/CREDITS.md). Released under the [MIT License](LICENSE).

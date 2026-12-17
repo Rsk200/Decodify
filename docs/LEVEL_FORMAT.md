@@ -135,7 +135,9 @@ passed through untouched — that is how each type gets its own options.
 | ----------------- | ------------------- | ---------------------------------------------------- |
 | `coin`            | —                   | Collectible worth 10 points. Bobs.                   |
 | `goal`            | —                   | Level exit. **Every level needs exactly one.**       |
-| `enemy.walker`    | —                   | Patrols, turns at walls and ledges. Stomp to defeat. |
+| `enemy.walker`    | —                   | Patrols, turns at walls and ledges. Stomp or strike to defeat. |
+| `enemy.wraith`    | `range` (px)        | Flies, marks the hero, then swoops. One hit kills it mid-swoop. |
+| `enemy.sentinel`  | —                   | Shield knight. Blocks frontal strikes; cannot be stomped. |
 | `npc.keeper`      | `name`, `lines[]`   | Friendly NPC. Bumps into them to read dialogue.      |
 | `platform.moving` | `dx`, `dy`, `speed` | Glides back and forth. `dx`/`dy` are in tiles.       |
 

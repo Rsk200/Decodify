@@ -2,7 +2,11 @@ import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
 import { TUNING } from '@/config/physics';
 import { bus } from '@/core/EventBus';
+import type { ClipName } from '@/art/rig';
+import { HERO_FRAME } from '@/art/rig';
+import { heroLook, heroTexture, type HeroLook } from '@/core/heroLook';
 import { TEX } from '@/core/textures';
+import { HERO_ORIGIN_Y, PLAYER_SPEC } from '@/content/player';
 import { CHARACTERS, type AbilitySlotKey, type CharacterConfig } from '@/models/characters';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
@@ -10,16 +14,7 @@ import { save } from '@/systems/SaveManager';
 import type { CharacterId } from '@/types';
 import { approach } from '@/utils/math';
 import { audio } from '@/views/audio/AudioView';
-import type { PlayerSpec } from '@/content/player';
 import type { GameScene } from '@/scenes/GameScene';
-
-export const PLAYER_ANIM = {
-  idle: 'player-idle',
-  run: 'player-run',
-  jump: 'player-jump',
-  fall: 'player-fall',
-  hurt: 'player-hurt',
-} as const;
 
 export type PlayerFsmState =
   | 'idle'
@@ -29,24 +24,27 @@ export type PlayerFsmState =
   | 'land'
   | 'dash'
   | 'ability'
+  | 'strike'
+  | 'wall'
   | 'hurt'
   | 'dead'
   | 'respawn'
   | 'cutscene';
 
 /**
- * 11-State Guardian Controller (`src/entities/Player.ts` — §7 & §9):
+ * Guardian Controller (`src/entities/Player.ts` — §7 & §9):
  *
  * Implements:
- *  - Explicit FSM: Idle, Run, Jump, Fall, Land, Dash, Ability, Hurt, Dead, Respawn, Cutscene
+ *  - Explicit FSM: Idle, Run, Jump, Fall, Land,  Dash, Strike, Wall, Ability, Hurt, Dead,
+ *    Respawn, Cutscene
  *  - Distinct per-Guardian physics & abilities (Arin, Aqua, Frost, Ember)
  *  - Full §9 Game Feel: 100 ms coyote, 120 ms jump buffer, ×0.45 variable jump cut,
- *    ×0.6 apex hang, 6 px corner correction, 80 ms squash/stretch, dust bursts, footstep SFX
+ *    ×0.6 apex hang, 6 px corner correction, dust bursts, dash afterimages, footstep SFX
+ *  - A two-hit melee chain (`F`) that cuts enemies, deflects orbs and wounds an exposed Umbra
  */
 export class Player extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
 
-  readonly spec: PlayerSpec;
   fsmState: PlayerFsmState = 'idle';
   dead = false;
   characterId: CharacterId = 'arin';
@@ -62,8 +60,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   bubbleShieldActive = false;
   heatAuraUntil = 0;
 
-  private shieldVisual?: Phaser.GameObjects.Arc;
-  private auraVisual?: Phaser.GameObjects.Arc;
+  /** True while the Core lends Arin its full power (Umbra finale). */
+  private awakened = false;
+  private look: HeroLook = 'arin';
+  private shieldVisual?: Phaser.GameObjects.Image;
+  private auraVisual?: Phaser.GameObjects.Image;
+  private halo?: Phaser.GameObjects.Image;
+  private shadow?: Phaser.GameObjects.Ellipse;
+
+  private strikeStep: 0 | 1 | 2 = 0;
+  private strikeStartedAt = 0;
+  private strikeUntil = 0;
+  private strikeLanded = true;
+  private strikeBuffer = 0;
+  private landUntil = 0;
+  private hurtUntil = 0;
+  private nextGhostAt = 0;
 
   private coyote = 0;
   private buffer = 0;
@@ -89,29 +101,39 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene: Phaser.Scene,
     x: number,
     y: number,
-    spec: PlayerSpec,
     initialCharacter: CharacterId = 'arin',
   ) {
-    super(scene, x, y, CHARACTERS[initialCharacter].textureKey, spec.anims.idle[0] ?? 0);
-    this.spec = spec;
+    super(scene, x, y, heroTexture(heroLook(initialCharacter)), 0);
 
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
-    this.setDepth(DEPTH.player);
-    this.body.setSize(spec.body.width, spec.body.height);
-    this.body.setOffset(spec.body.offsetX, spec.body.offsetY);
+    this.setDepth(DEPTH.player).setOrigin(0.5, HERO_ORIGIN_Y);
+    const { width, height } = PLAYER_SPEC.body;
+    this.body.setSize(width, height, false);
+    this.body.setOffset((HERO_FRAME.w - width) / 2, HERO_FRAME.feetY - height);
     this.body.setCollideWorldBounds(false);
 
+    const add = Phaser.BlendModes.ADD;
+    this.shadow = scene.add.ellipse(x, y, 34, 8, 0x02010a, 0.4).setDepth(DEPTH.decorBack);
+    this.halo = scene.add
+      .image(x, y - 14, TEX.glow)
+      .setScale(1.15)
+      .setAlpha(0.26)
+      .setBlendMode(add)
+      .setDepth(DEPTH.player - 1);
     this.shieldVisual = scene.add
-      .circle(x, y, 20, 0x7fd8ff, 0.24)
-      .setStrokeStyle(2, 0x3fa9ff, 0.9)
+      .image(x, y, TEX.fxRing)
+      .setTint(0x7fd8ff)
+      .setScale(0.86)
+      .setBlendMode(add)
       .setDepth(DEPTH.player + 1)
       .setVisible(false);
-
     this.auraVisual = scene.add
-      .circle(x, y, 22, 0xff7a2f, 0.2)
-      .setStrokeStyle(2, 0xffb347, 0.9)
+      .image(x, y, TEX.glow)
+      .setTint(0xff7a2f)
+      .setScale(1.1)
+      .setBlendMode(add)
       .setDepth(DEPTH.player + 1)
       .setVisible(false);
 
@@ -120,6 +142,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.events.once('shutdown', () => {
       this.shieldVisual?.destroy();
       this.auraVisual?.destroy();
+      this.halo?.destroy();
+      this.shadow?.destroy();
     });
   }
 
@@ -151,9 +175,26 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   setCharacter(id: CharacterId): void {
     this.characterId = id;
     this.characterConfig = CHARACTERS[id] ?? CHARACTERS.arin;
-    this.setTexture(this.characterConfig.textureKey, 0);
-    this.playAnim('idle');
+    this.refreshLook();
     gameState.setCharacter(id);
+  }
+
+  /** Re-read story progress (Crystal Dash, awakening) and change Arin's body to match. */
+  refreshLook(): void {
+    this.look = heroLook(this.characterId, this.awakened);
+    this.setTexture(heroTexture(this.look), 0);
+    this.halo?.setTint(this.characterConfig.accent);
+    this.playClip('idle');
+  }
+
+  /** The Core's final gift: Arin becomes the Crystal Guardian. */
+  awaken(): void {
+    this.awakened = true;
+    this.setCharacter('arin');
+  }
+
+  get isStriking(): boolean {
+    return this.fsmState === 'strike';
   }
 
   /** Refill air dash (called on ground landing and when Arin dashes through a Crystal Node). */
@@ -180,7 +221,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.fsmState = 'respawn';
     this.setAlpha(1);
     this.clearTint();
-    this.setScale(1, 1);
+    this.strikeUntil = 0;
+    this.strikeStep = 0;
+    this.hurtUntil = 0;
     this.body.enable = true;
     this.body.checkCollision.none = false;
     this.body.reset(x, y);
@@ -200,6 +243,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     audio.playSfx('respawn');
     this.emitDust(x, y, this.characterConfig.accent, 10);
+    (this.scene as GameScene).fxRing(x, y - 10, this.characterConfig.accent, 0.2, 1.6);
   }
 
   override update(time: number, delta: number): void {
@@ -218,7 +262,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.dashCharges = 1;
       if (this.fsmState !== 'dash') {
         this.fsmState = 'land';
-        this.squashStretch(1.16, 0.84);
+        this.landUntil = time + 130;
         audio.playSfx('land');
         this.emitDust(this.x, this.body.bottom, 0xdbe7ff, 4);
       }
@@ -230,8 +274,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.fsmState = 'dash';
       this.body.setAllowGravity(false);
       this.body.setVelocity(this.dashVelX, this.dashVelY);
-      if (Math.random() < 0.65) {
-        this.emitDust(this.x, this.y, this.characterConfig.accent, 1);
+      this.playClip('dash');
+      if (time >= this.nextGhostAt) {
+        this.nextGhostAt = time + 26;
+        this.spawnGhost();
       }
       this.syncAuraVisuals(time);
       this.wasOnGround = onGround;
@@ -268,7 +314,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // --- Horizontal Movement ----------------------------------------------
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const speedCap = this.inWater && this.characterId !== 'aqua' ? mov.runSpeed * 0.72 : mov.runSpeed;
-    const targetVx = dir * speedCap + this.externalPushX;
+    // Committing to a grounded swing plants the feet a little
+    const swing = onGround && time < this.strikeUntil ? 0.45 : 1;
+    const targetVx = dir * speedCap * swing + this.externalPushX;
 
     // Player-adjustable control sensitivity (Settings → Control Sensitivity)
     const sens = save.settings.controlSensitivity ?? 1;
@@ -279,7 +327,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     this.body.setVelocityX(approach(this.body.velocity.x, targetVx, accel * dt));
 
-    if (dir !== 0) {
+    if (dir !== 0 && time >= this.strikeUntil) {
       this.facing = dir;
       this.setFlipX(dir < 0);
     }
@@ -319,7 +367,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.buffer = 0;
         this.jumpCutDone = false;
         audio.playSfx('jump');
-        this.squashStretch(0.84, 1.16);
+        this.emitDust(this.x - pushDir * 8, this.y, 0xdff4ff, 6);
       } else if (this.inWater && this.characterId === 'aqua') {
         this.executeJump(mov.jumpVel * 0.65);
       } else if (this.tryAirJump()) {
@@ -338,7 +386,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.applyCornerCorrection();
 
     // --- Abilities (Primary E, Secondary Q, Dash Shift) -------------------
-    if (input.consumePrimary()) this.tryTriggerAbility('primary', time);
+    // Arin has no elemental primary, so the ability key swings the blade too.
+    const hasPrimary = this.characterConfig.abilities.some((a) => a.slot === 'primary');
+    if (input.consumeStrike()) this.strikeBuffer = 150;
+    if (input.consumePrimary()) {
+      if (hasPrimary) this.tryTriggerAbility('primary', time);
+      else this.strikeBuffer = 150;
+    }
+    this.updateStrike(time, delta);
     if (input.consumeSecondary()) this.tryTriggerAbility('secondary', time);
     if (input.consumeDash()) this.tryTriggerAbility('dash', time);
 
@@ -351,18 +406,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // --- FSM State & Animation Resolution ---------------------------------
     const vx = Math.abs(this.body.velocity.x);
-    if (time < this.abilityAnimUntil) {
+    this.anims.timeScale = 1;
+    if (time < this.hurtUntil) {
+      this.fsmState = 'hurt';
+      this.playClip('hurt');
+    } else if (time < this.strikeUntil) {
+      this.fsmState = 'strike';
+    } else if (time < this.abilityAnimUntil) {
       this.fsmState = 'ability';
-      this.playAnim('jump');
+      this.playClip('cast');
+    } else if (wallClinging) {
+      this.fsmState = 'wall';
+      this.playClip('wall');
     } else if (!onGround) {
-      this.fsmState = this.body.velocity.y < 0 ? 'jump' : 'fall';
-      this.playAnim(this.body.velocity.y < 0 ? 'jump' : 'fall');
+      const rising = this.body.velocity.y < 0;
+      this.fsmState = rising ? 'jump' : 'fall';
+      this.playClip(rising ? 'jump' : 'fall');
     } else if (vx > 18) {
       this.fsmState = 'run';
-      this.playAnim('run');
+      this.playClip('run');
+      this.anims.timeScale = Phaser.Math.Clamp(vx / 215, 0.55, 1.25);
+    } else if (time < this.landUntil) {
+      this.fsmState = 'land';
+      this.playClip('land');
     } else {
       this.fsmState = 'idle';
-      this.playAnim('idle');
+      this.playClip('idle');
     }
 
     // Invulnerability flicker (§9: 1.2 s)
@@ -373,6 +442,55 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.wasOnGround = onGround;
   }
 
+  /** Two-hit chain: press again during (or just after) the first cut for the rising slash. */
+  private updateStrike(time: number, delta: number): void {
+    const HIT_AT = 70;
+    const SWING_MS = 190;
+    const CHAIN_MS = 260;
+    this.strikeBuffer = Math.max(0, this.strikeBuffer - delta);
+    const gs = this.scene as GameScene;
+
+    if (!this.strikeLanded && time >= this.strikeStartedAt + HIT_AT) {
+      this.strikeLanded = true;
+      gs.resolveStrike(this.strikeStep === 2 ? 2 : 1, this.facing);
+    }
+
+    if (this.strikeBuffer <= 0 || time < this.strikeUntil || time < this.hurtUntil) return;
+    const chained = this.strikeStep === 1 && time < this.strikeUntil + CHAIN_MS;
+    if (this.strikeStep === 2 && time < this.strikeUntil + 110) return;
+
+    this.strikeStep = chained ? 2 : 1;
+    this.strikeBuffer = 0;
+    this.strikeStartedAt = time;
+    this.strikeUntil = time + SWING_MS;
+    this.strikeLanded = false;
+    this.play(`${this.look}-strike${this.strikeStep}`, false);
+    audio.playSfx('slash');
+    gs.fxSlash(this.x, this.y - 12, this.facing, this.strikeStep, this.characterConfig.accent);
+    // A short lunge keeps the swing connected to the ground game
+    if (this.body.blocked.down) this.body.velocity.x += this.facing * 120;
+    else if (this.body.velocity.y > 0) this.body.velocity.y *= 0.35;
+  }
+
+  /** Fading silhouette left behind by a dash. */
+  private spawnGhost(): void {
+    if (save.settings.reducedMotion) return;
+    const ghost = this.scene.add
+      .image(this.x, this.y, this.texture.key, this.frame.name)
+      .setOrigin(0.5, HERO_ORIGIN_Y)
+      .setFlipX(this.flipX)
+      .setTintFill(this.characterConfig.accent)
+      .setAlpha(0.55)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(DEPTH.player - 1);
+    this.scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      duration: 260,
+      onComplete: () => ghost.destroy(),
+    });
+  }
+
   private executeJump(jumpVel: number): void {
     this.body.setVelocityY(-jumpVel);
     this.buffer = 0;
@@ -380,7 +498,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.jumpCutDone = false;
     this.fsmState = 'jump';
     audio.playSfx('jump');
-    this.squashStretch(0.84, 1.18);
     this.emitDust(this.x, this.body.bottom, 0xdbe7ff, 5);
   }
 
@@ -474,38 +591,42 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.dashVelY = (dy / len) * speed;
     this.dashUntil = time + TUNING.dashDurationMs;
     this.fsmState = 'dash';
-    this.squashStretch(1.22, 0.82);
+    this.strikeUntil = 0;
+    this.nextGhostAt = 0;
+    (this.scene as GameScene).fxDash(this.x, this.y - 10, dx / len, dy / len, this.characterConfig.accent);
   }
 
-  private playAnim(action: 'idle' | 'run' | 'jump' | 'fall' | 'hurt'): void {
-    const charKey = `${this.characterId}-${action}`;
-    if (this.scene.anims.exists(charKey)) {
-      this.play(charKey, true);
-    } else {
-      this.play(PLAYER_ANIM[action], true);
-    }
-  }
-
-  private squashStretch(sx: number, sy: number): void {
-    if (save.settings.reducedMotion) return;
-    this.setScale(sx, sy);
-    this.scene.tweens.add({
-      targets: this,
-      scaleX: 1,
-      scaleY: 1,
-      duration: 80,
-      ease: 'Sine.easeOut',
-    });
+  private playClip(clip: ClipName): void {
+    this.play(`${this.look}-${clip}`, true);
   }
 
   private syncAuraVisuals(time: number): void {
-    if (this.shieldVisual) {
-      this.shieldVisual.setPosition(this.x, this.y).setVisible(this.bubbleShieldActive);
+    const cy = this.y - 12;
+    const pulse = Math.sin(time * 0.008);
+    this.shieldVisual
+      ?.setPosition(this.x, cy)
+      .setVisible(this.bubbleShieldActive)
+      .setScale(0.86 + pulse * 0.03);
+    this.auraVisual
+      ?.setPosition(this.x, cy)
+      .setVisible(time < this.heatAuraUntil)
+      .setScale(1.1 + pulse * 0.1)
+      .setAlpha(time > this.heatAuraUntil - 800 ? 0.45 + pulse * 0.3 : 0.85);
+    this.halo?.setPosition(this.x, cy).setAlpha(this.awakened ? 0.6 + pulse * 0.1 : 0.24 + pulse * 0.03);
+
+    // Contact shadow: find the floor up to five tiles below
+    const level = (this.scene as GameScene).level;
+    if (!this.shadow || !level) return;
+    const feet = this.body.bottom;
+    let drop = this.body.blocked.down ? 0 : 999;
+    for (let d = 0; drop === 999 && d < 160; d += 8) {
+      if (level.isSolidAt(this.x, feet + d)) drop = Math.floor((feet + d) / 32) * 32 - feet;
     }
-    if (this.auraVisual) {
-      const active = time < this.heatAuraUntil;
-      this.auraVisual.setPosition(this.x, this.y).setVisible(active);
-    }
+    this.shadow
+      .setVisible(drop < 160)
+      .setPosition(this.x, feet + drop + 1)
+      .setScale(1 - drop / 260)
+      .setAlpha(0.42 * (1 - drop / 170));
   }
 
   private emitDust(x: number, y: number, tint: number, count: number): void {
@@ -538,18 +659,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.setVelocityY(-TUNING.springVelocity);
     this.jumpCutDone = false;
     this.dashCharges = 1;
-    audio.playSfx('jump');
-    this.squashStretch(0.8, 1.24);
+    audio.playSfx('spring');
   }
 
   hurt(fromX: number, time: number): boolean {
     if (this.dead || this.isInvulnerable(time)) return false;
 
     this.fsmState = 'hurt';
+    this.hurtUntil = time + 220;
+    this.strikeUntil = 0;
     this.invulnUntil = time + TUNING.invulnMs;
     const away = this.x < fromX ? -1 : 1;
     this.body.setVelocity(away * TUNING.knockbackX, -TUNING.knockbackY);
-    this.playAnim('hurt');
+    this.playClip('hurt');
     audio.playSfx(this.characterConfig.hurtSfx);
 
     this.setTint(0xff8a8a);
@@ -570,7 +692,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.checkCollision.none = true;
     this.body.setVelocity(0, -250);
     this.body.setAllowGravity(true);
-    this.playAnim('hurt');
+    this.playClip('hurt');
     audio.playSfx('death');
     this.setTint(0xff5a6e);
     this.scene.tweens.add({

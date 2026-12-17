@@ -1,4 +1,5 @@
 import { bus } from '@/core/EventBus';
+import { ComboModel } from '@/models/comboModel';
 import {
   LifeModel,
   MAX_LIVES_CAP,
@@ -24,6 +25,7 @@ class GameState {
   totalLevelCrystals = 0;
   secretFoundInLevel = false;
   levelDeaths = 0;
+  readonly combo = new ComboModel();
   levelElapsedMs = 0;
   currentLevelId = '';
   activeCharacter: CharacterId = 'arin';
@@ -63,6 +65,7 @@ class GameState {
     this.levelElapsedMs = 0;
     this.activeCheckpointIndex = -1;
     this.collectedKeys.clear();
+    this.combo.reset();
   }
 
   setCharacter(character: CharacterId): void {

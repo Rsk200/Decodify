@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
-import { TEX } from '@/core/textures';
+import { creatureOrigin } from '@/content/player';
+import { biomeForTheme } from '@/core/textures';
+import { staticBox } from '@/entities/mechanics/surfaces';
 import type { GameScene } from '@/scenes/GameScene';
 
 export interface NpcOptions {
   name: string;
   lines: string[];
-  /** Optional texture key. Defaults to the built-in robot. */
+  /** Optional texture key. Defaults to the keeper of the level's biome. */
   texture?: string;
 }
 
@@ -27,22 +29,26 @@ export class Npc extends Phaser.Physics.Arcade.Sprite {
   private label: Phaser.GameObjects.Text;
 
   constructor(scene: GameScene, x: number, y: number, options: NpcOptions) {
-    super(scene, x, y, options.texture ?? TEX.npc);
+    const look = `npc-${biomeForTheme(scene.levelDef.theme)}`;
+    super(scene, x, y, options.texture ?? look);
+    if (!options.texture) this.setOrigin(...creatureOrigin('npc-forest')).play(`${look}-move`);
     this.npcName = options.name;
     this.lines = options.lines.length > 0 ? options.lines : ['...'];
 
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     this.setDepth(DEPTH.npcs);
-    this.body.setSize(26, 28);
-    this.body.setOffset(3, 4);
+    staticBox(this, 70, 60, x, y + 16);
     scene.groups.npcs.add(this);
 
     this.label = scene.add
-      .text(x, y + 19, this.npcName, {
+      .text(x, y + 20, this.npcName, {
         fontFamily: GAME.FONT,
-        fontSize: '11px',
-        color: '#dbe7ff',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffe6a8',
+        stroke: '#0a0714',
+        strokeThickness: 4,
       })
       .setOrigin(0.5, 0)
       .setDepth(DEPTH.npcs);
@@ -79,14 +85,14 @@ export class Npc extends Phaser.Physics.Arcade.Sprite {
     this.bubble?.destroy();
 
     const bubble = this.scene.add
-      .text(this.x, this.y - 24, line, {
+      .text(this.x, this.y - 60, line, {
         fontFamily: GAME.FONT,
-        fontSize: '12px',
-        color: '#0d1117',
-        backgroundColor: '#f4f8ff',
-        padding: { x: 8, y: 6 },
+        fontSize: '15px',
+        color: '#f4efff',
+        backgroundColor: '#0c0a1bee',
+        padding: { x: 12, y: 9 },
         align: 'center',
-        wordWrap: { width: 200 },
+        wordWrap: { width: 230 },
       })
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.npcs + 1)

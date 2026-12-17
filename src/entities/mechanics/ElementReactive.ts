@@ -1,3 +1,4 @@
+import type Phaser from 'phaser';
 import type { ElementType } from '@/types';
 
 /**
@@ -13,6 +14,8 @@ export interface ElementReactive {
   readonly x: number;
   readonly y: number;
   readonly active: boolean;
+  /** Large targets expose their body so abilities can hit any part of them. */
+  reactBounds?(): Phaser.Geom.Rectangle;
   onElement(element: ElementType, source: { x: number; y: number }): boolean;
 }
 

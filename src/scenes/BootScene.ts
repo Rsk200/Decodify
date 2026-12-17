@@ -1,50 +1,56 @@
 import Phaser from 'phaser';
-import { GAME, SCENES } from '@/config/game';
+import { DEPTH, GAME, SCENES } from '@/config/game';
 import { loadTuningOverrides } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
-import { PLAYER_SPEC } from '@/content/player';
 import { registerAnimations } from '@/core/animations';
-import { createBackground } from '@/core/background';
-import { createGameTextures, TEX } from '@/core/textures';
+import { createBackground, drawVignette } from '@/core/background';
+import { heroLook, splashTexture } from '@/core/heroLook';
+import { TEX, loadGameArt, loadPreloadArt, registerGameTextures, registerHeroSheet } from '@/core/textures';
 import { router } from '@/routes/SceneRouter';
 import { save } from '@/systems/SaveManager';
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
-import { Panel } from '@/views/ui/components/Panel';
-import { UI_COLORS } from '@/views/ui/theme';
+import { UI_COLORS, paintMetalText } from '@/views/ui/theme';
 
 const LOADING_TIPS = [
-  'Tip: Tap Jump for short hops, or hold Jump to soar higher.',
-  'Tip: Each Guardian commands a unique element—watch object colours and crests!',
-  'Tip: Pip offers a friendly hint if a puzzle slows you down.',
-  'Tip: Press U on the World Map to activate Judge Mode and test every Guardian.',
+  'Press F to strike. Two quick strikes chain into a rising slash.',
+  'Strike a shadow orb just before it lands to send it straight back.',
+  'Each Guardian commands a unique element. Match the colour of the puzzle.',
+  'Tap Jump for short hops, or hold Jump to soar higher.',
+  'Umbra can only be wounded while the core in his chest burns blue.',
+  'Press U on the World Map for Judge Mode: every Guardian and stage unlocked.',
 ];
 
-/**
- * Boot: restores physics overrides and generates procedural textures.
- */
+const TITLE_FOOTER = '↑↓  navigate     ENTER  confirm     M  mute     R R  reset save';
+
+/** Boot: restores physics overrides and fetches the loading-screen hero. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super(SCENES.BOOT);
   }
 
+  preload(): void {
+    loadPreloadArt(this);
+  }
+
   create(): void {
     loadTuningOverrides();
-    createGameTextures(this);
+    registerHeroSheet(this, 'hero-arin');
     this.scene.start(SCENES.PRELOAD);
   }
 }
 
 /**
  * Preload / Loading Screen (§6.1):
- * Driven strictly by real Phaser loader events (`progress` and `filecomplete`).
+ * Driven strictly by real Phaser loader events. Arin runs along the bar as art streams in.
  */
 export class PreloadScene extends Phaser.Scene {
   private realProgress = 0;
   private displayedProgress = 0;
-  private barFill!: Phaser.GameObjects.Rectangle;
+  private bar!: Phaser.GameObjects.Graphics;
   private pctText!: Phaser.GameObjects.Text;
   private tipText!: Phaser.GameObjects.Text;
+  private runner!: Phaser.GameObjects.Sprite;
   private tipIndex = 0;
   private loadDone = false;
   private transitioned = false;
@@ -55,53 +61,50 @@ export class PreloadScene extends Phaser.Scene {
 
   preload(): void {
     const cx = GAME.WIDTH / 2;
-    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase).setOrigin(0);
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x0a1a30, 0x0a1a30, 0x070512, 0x070512, 1);
+    bg.fillRect(0, 0, GAME.WIDTH, GAME.HEIGHT);
+
+    paintMetalText(
+      this.add
+        .text(cx, 150, 'DECODIFY', {
+          fontFamily: GAME.DISPLAY_FONT,
+          fontSize: '64px',
+          fontStyle: '900',
+          color: UI_COLORS.textHex,
+        })
+        .setOrigin(0.5),
+    );
 
     this.add
-      .text(cx, 152, 'DECODIFY', {
-        fontFamily: GAME.DISPLAY_FONT,
-        fontSize: '56px',
+      .text(cx, 198, 'THE FIVE GUARDIANS', {
+        fontFamily: GAME.FONT,
+        fontSize: '16px',
         fontStyle: 'bold',
-        color: UI_COLORS.textHex,
-        stroke: '#0b0917',
-        strokeThickness: 8,
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(cx, 200, 'THE FIVE GUARDIANS', {
-        fontFamily: GAME.MONO,
-        fontSize: '14px',
         color: UI_COLORS.crystalCyanHex,
+        letterSpacing: 6,
       })
       .setOrigin(0.5);
 
-    // Arin silhouette running on forest strip while real assets stream in
-    this.add.rectangle(cx, 294, 240, 4, 0x45b56b, 0.8);
-    this.add.sprite(cx, 274, 'hero-arin', 1).setScale(2.4);
+    registerAnimations(this);
+    this.runner = this.add.sprite(cx - 200, 348, 'hero-arin', 8).setOrigin(0.5, 0.91).setScale(1.25);
+    if (this.anims.exists('arin-run')) this.runner.play('arin-run');
 
-    // Smooth bar frame
-    const barW = 360;
-    this.add
-      .rectangle(cx, 356, barW + 6, 18, UI_COLORS.panel, 1)
-      .setStrokeStyle(2, UI_COLORS.crystalCyan, 0.8);
-    this.barFill = this.add
-      .rectangle(cx - barW / 2, 356, 2, 12, UI_COLORS.crystalCyan, 1)
-      .setOrigin(0, 0.5);
-
+    this.bar = this.add.graphics();
     this.pctText = this.add
       .text(cx, 384, '0%', {
-        fontFamily: GAME.MONO,
-        fontSize: '13px',
+        fontFamily: GAME.FONT,
+        fontSize: '16px',
+        fontStyle: 'bold',
         color: UI_COLORS.goldHex,
       })
       .setOrigin(0.5);
 
     this.tipText = this.add
-      .text(cx, 446, LOADING_TIPS[0], {
+      .text(cx, 450, LOADING_TIPS[0], {
         fontFamily: GAME.FONT,
-        fontSize: '14px',
-        color: UI_COLORS.mutedHex,
+        fontSize: '17px',
+        color: '#c9c3ea',
       })
       .setOrigin(0.5);
 
@@ -109,25 +112,14 @@ export class PreloadScene extends Phaser.Scene {
     this.load.on('progress', (value: number) => {
       this.realProgress = Math.max(this.realProgress, Math.min(1, value));
     });
-    this.load.on('filecomplete', (_key: string) => {
-      this.pctText.setText(`${Math.round(this.realProgress * 100)}%`);
-    });
-
-    this.load.spritesheet('demo-hero', 'assets/demo-hero.png', {
-      frameWidth: 32,
-      frameHeight: 32,
-    });
-    this.load.image('demo-npc', 'assets/demo-npc.png');
-    this.load.spritesheet('demo-enemy', 'assets/demo-enemy.png', {
-      frameWidth: 32,
-      frameHeight: 32,
-    });
+    loadGameArt(this);
   }
 
   create(): void {
     this.realProgress = 1;
     this.loadDone = true;
-    registerAnimations(this, PLAYER_SPEC);
+    registerGameTextures(this);
+    registerAnimations(this);
 
     this.time.addEvent({
       delay: 3500,
@@ -143,23 +135,28 @@ export class PreloadScene extends Phaser.Scene {
     this.displayedProgress = Phaser.Math.Linear(
       this.displayedProgress,
       this.realProgress,
-      Math.min(1, delta / 70),
+      this.loadDone ? 1 : Math.min(1, delta / 60),
     );
-    this.barFill.width = Math.max(2, 360 * this.displayedProgress);
-    this.pctText.setText(`${Math.round(this.displayedProgress * 100)}%`);
+    const p = this.displayedProgress;
+    const x0 = GAME.WIDTH / 2 - 200;
+    this.bar.clear();
+    this.bar.fillStyle(0x1b2c48, 1).fillRect(x0, 356, 400, 3);
+    this.bar.fillStyle(UI_COLORS.crystalCyan, 1).fillRect(x0, 356, 400 * p, 3);
+    this.bar.fillStyle(0xffffff, 1).fillCircle(x0 + 400 * p, 357.5, 3);
+    this.runner.x = x0 + 400 * p;
+    this.pctText.setText(`${Math.round(p * 100)}%`);
 
-    if (this.loadDone && !this.transitioned && this.displayedProgress >= 0.98) {
+    if (this.loadDone && !this.transitioned) {
       this.transitioned = true;
-      router.transitionTo(this, SCENES.TITLE, undefined, 'crystal-shard', 120);
+      router.transitionTo(this, SCENES.TITLE, undefined, 'fade', 120);
     }
   }
 }
 
 /**
  * TitleScene (§1 & §6.3):
- * Preserves uppercase 'DECODIFY' branding, adds subtitle
- * "THE FIVE GUARDIANS — RISE OF THE LOST KINGDOM", orbiting Core shards,
- * and keyboard/mouse/gamepad menu navigation.
+ * The four rescued Guardians stand before Umbra's shadow under the uppercase 'DECODIFY' mark,
+ * with keyboard/mouse/gamepad menu navigation.
  */
 export class TitleScene extends Phaser.Scene {
   private resetArmed = false;
@@ -176,67 +173,104 @@ export class TitleScene extends Phaser.Scene {
     router.revealIn(this, 140);
     audio.playMusic('title');
 
-    const theme = resolveTheme('forest');
-    createBackground(this, theme, GAME.WIDTH);
-
+    createBackground(this, resolveTheme('cavern'), GAME.WIDTH, { drift: 26 });
     const centerX = GAME.WIDTH / 2;
+    const still = save.settings.reducedMotion;
 
-    // Orbiting Core shards behind the logo
-    for (let i = 0; i < 4; i++) {
-      const colors = [0x5ee7ff, 0x3fa9ff, 0xbfefff, 0xff7a2f];
-      const angle = (i / 4) * Math.PI * 2;
-      const shard = this.add
-        .image(centerX + Math.cos(angle) * 210, 118 + Math.sin(angle) * 28, TEX.coin)
-        .setTint(colors[i])
-        .setScale(1.1);
-      if (!save.settings.reducedMotion) {
-        this.tweens.add({
-          targets: shard,
-          y: shard.y - 10,
-          duration: 1300 + i * 180,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-      }
+    // Umbra looms behind everything
+    const umbraGlow = this.add
+      .image(centerX, 220, TEX.glow)
+      .setTint(0x7a2bd0)
+      .setScale(5.4)
+      .setAlpha(0.6)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(DEPTH.parallaxMid + 1);
+    const umbra = this.add
+      .image(centerX, 288, 'splash-umbra')
+      .setScale(2.5)
+      .setTint(0x8a78b8)
+      .setAlpha(0.72)
+      .setDepth(DEPTH.parallaxMid + 2);
+    if (!still) {
+      this.tweens.add({ targets: umbra, y: 280, duration: 3600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: umbraGlow, alpha: 0.35, duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
+
+    // Floor haze so the heroes stand in light
+    const floor = this.add.graphics().setDepth(0);
+    floor.fillGradientStyle(0x05040f, 0x05040f, 0x05040f, 0x05040f, 0, 0, 0.94, 0.94);
+    floor.fillRect(0, 300, GAME.WIDTH, 240);
+
+    const cast = [
+      { key: splashTexture('aqua'), x: 92, s: 2.75, tint: 0x3fa9ff, flip: false },
+      { key: splashTexture('frost'), x: GAME.WIDTH - 88, s: 2.75, tint: 0xbfefff, flip: true },
+      { key: splashTexture(heroLook('arin')), x: 236, s: 3.5, tint: 0x5ee7ff, flip: false },
+      { key: splashTexture('ember'), x: GAME.WIDTH - 232, s: 3.5, tint: 0xff7a2f, flip: true },
+    ];
+    cast.forEach((h, i) => {
+      const y = h.s > 3 ? 506 : 478;
+      this.add
+        .image(h.x, y - h.s * 34, TEX.glow)
+        .setTint(h.tint)
+        .setScale(2.6)
+        .setAlpha(0.34)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(1 + i);
+      const img = this.add
+        .image(h.x, y, h.key)
+        .setOrigin(0.5, 110 / 120)
+        .setScale(h.s)
+        .setFlipX(h.flip)
+        .setDepth(1 + i);
+      if (!still) {
+        const from = h.flip ? 60 : -60;
+        this.tweens.add({ targets: img, x: { from: h.x + from, to: h.x }, alpha: { from: 0, to: 1 }, duration: 520, delay: 60 * i, ease: 'Cubic.easeOut' });
+        this.tweens.add({ targets: img, scaleY: h.s * 1.012, duration: 1700 + i * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+    });
+    drawVignette(this, 0.55);
 
     // Must keep exact 'DECODIFY' string for verify-submission.ts (R1)
+    const logo = paintMetalText(
+      this.add
+        .text(centerX, 92, 'DECODIFY', {
+          fontFamily: GAME.DISPLAY_FONT,
+          fontSize: '92px',
+          fontStyle: '900',
+          color: '#ffffff',
+        })
+        .setOrigin(0.5)
+        .setDepth(DEPTH.hud),
+    );
+    const rule = this.add.graphics().setDepth(DEPTH.hud);
+    for (const s of [-1, 1]) {
+      rule.fillGradientStyle(0xffd36b, 0xffd36b, 0xffd36b, 0xffd36b, s < 0 ? 0 : 1, s < 0 ? 1 : 0, s < 0 ? 0 : 1, s < 0 ? 1 : 0);
+      rule.fillRect(s < 0 ? centerX - 250 : centerX + 16, 146, 234, 1.5);
+    }
+    rule.fillStyle(0x5ee7ff, 1).fillPoints(
+      [
+        { x: centerX, y: 139 },
+        { x: centerX + 6, y: 147 },
+        { x: centerX, y: 155 },
+        { x: centerX - 6, y: 147 },
+      ],
+      true,
+    );
+
     this.add
-      .text(centerX, 102, 'DECODIFY', {
-        fontFamily: GAME.DISPLAY_FONT,
-        fontSize: '68px',
+      .text(centerX, 170, 'THE FIVE GUARDIANS  ·  RISE OF THE LOST KINGDOM', {
+        fontFamily: GAME.FONT,
+        fontSize: '17px',
         fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#141228',
-        strokeThickness: 10,
+        color: '#ffe6a8',
+        letterSpacing: 3,
       })
       .setOrigin(0.5)
-      .setShadow(0, 6, '#00000088', 12);
-
-    this.add
-      .text(centerX, 158, 'THE FIVE GUARDIANS — RISE OF THE LOST KINGDOM', {
-        fontFamily: GAME.FONT,
-        fontSize: '15px',
-        fontStyle: 'bold',
-        color: UI_COLORS.goldHex,
-        letterSpacing: 1.5,
-      })
-      .setOrigin(0.5);
-
-    // Showcase all 4 Guardians standing together
-    const showcaseIds: Array<{ key: string; anim: string; x: number }> = [
-      { key: 'hero-arin', anim: 'arin-run', x: centerX - 246 },
-      { key: 'hero-aqua', anim: 'aqua-idle', x: centerX - 200 },
-      { key: 'hero-frost', anim: 'frost-idle', x: centerX + 200 },
-      { key: 'hero-ember', anim: 'ember-idle', x: centerX + 246 },
-    ];
-    for (const g of showcaseIds) {
-      const sp = this.add.sprite(g.x, 326, g.key, 0).setScale(2.3);
-      if (this.anims.exists(g.anim)) sp.play(g.anim);
+      .setShadow(0, 2, '#000000', 6)
+      .setDepth(DEPTH.hud);
+    if (!still) {
+      this.tweens.add({ targets: logo, scale: { from: 1.08, to: 1 }, alpha: { from: 0, to: 1 }, duration: 420, ease: 'Cubic.easeOut' });
     }
-
-    new Panel(this, centerX, 334, 304, 248, { accent: UI_COLORS.crystalCyan, alpha: 0.88 });
 
     this.buttons = [];
     const hasSave = save.hasExistingProgress();
@@ -261,9 +295,9 @@ export class TitleScene extends Phaser.Scene {
     ];
 
     menuDefs.forEach((item, idx) => {
-      const btn = new Button(this, centerX, 244 + idx * 54, item.label, {
-        width: 256,
-        height: 42,
+      const btn = new Button(this, centerX, 318 + idx * 46, item.label, {
+        width: idx === 0 ? 264 : 232,
+        height: idx === 0 ? 42 : 36,
         primary: item.primary,
         onClick: item.action,
       });
@@ -273,17 +307,13 @@ export class TitleScene extends Phaser.Scene {
     this.setFocus(0);
 
     this.footer = this.add
-      .text(
-        centerX,
-        GAME.HEIGHT - 22,
-        '↑↓ / W S  navigate    ·    ENTER / SPACE  confirm    ·    M  mute    ·    R×2  reset save',
-        {
-          fontFamily: GAME.MONO,
-          fontSize: '12px',
-          color: UI_COLORS.mutedHex,
-        },
-      )
-      .setOrigin(0.5);
+      .text(centerX, GAME.HEIGHT - 16, TITLE_FOOTER, {
+        fontFamily: GAME.FONT,
+        fontSize: '14px',
+        color: '#b6afdc',
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.hud);
 
     this.input.keyboard?.on('keydown-UP', () => this.moveFocus(-1));
     this.input.keyboard?.on('keydown-W', () => this.moveFocus(-1));
@@ -340,7 +370,7 @@ export class TitleScene extends Phaser.Scene {
         this.resetArmed = false;
         if (this.footer.active) {
           this.footer
-            .setText('↑↓ / W S  navigate    ·    ENTER / SPACE  confirm    ·    M  mute    ·    R×2  reset save')
+            .setText(TITLE_FOOTER)
             .setColor(UI_COLORS.mutedHex);
         }
       });

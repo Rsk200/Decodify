@@ -1,74 +1,60 @@
-import Phaser from 'phaser';
-import { TEX } from '@/core/textures';
-import { CHARACTERS, CHARACTER_ORDER } from '@/models/characters';
-import type { PlayerSpec } from '@/content/player';
+import type Phaser from 'phaser';
+import { CREATURES, UMBRA_POSES } from '@/art/manifest';
+import { CLIP_FRAMES, type ClipName } from '@/art/rig';
+import { HERO_SHEETS } from '@/core/textures';
+
+/** Playback rates for every Guardian clip. `-1` loops forever. */
+const CLIP_PLAYBACK: Record<ClipName, { rate: number; repeat: number }> = {
+  idle: { rate: 9, repeat: -1 },
+  run: { rate: 18, repeat: -1 },
+  jump: { rate: 9, repeat: 0 },
+  fall: { rate: 8, repeat: -1 },
+  land: { rate: 18, repeat: 0 },
+  dash: { rate: 16, repeat: -1 },
+  strike1: { rate: 22, repeat: 0 },
+  strike2: { rate: 22, repeat: 0 },
+  cast: { rate: 16, repeat: 0 },
+  hurt: { rate: 1, repeat: 0 },
+  wall: { rate: 1, repeat: 0 },
+  heroic: { rate: 1, repeat: 0 },
+};
 
 /**
- * Registers animations for the default player spec, all 4 Guardians,
- * patrol enemies, and Boss Umbra.
+ * Registers `<look>-<clip>` for every Guardian look (`arin-run`, `arin-shard-dash`, …),
+ * the enemies (`<id>-move`, `sentinel-attack`), keepers, Pip and Umbra (`umbra-<pose>`).
  */
-export function registerAnimations(scene: Phaser.Scene, spec: PlayerSpec): void {
-  const framesFor = (texKey: string, indices: number[]) =>
-    indices.map((frame) => ({ key: texKey, frame }));
-
-  // Default player-* keys preserved for TitleScene & backward compatibility
-  create(scene, 'player-idle', framesFor(spec.texture, spec.anims.idle), 3, -1);
-  create(scene, 'player-run', framesFor(spec.texture, spec.anims.run), spec.runFrameRate, -1);
-  create(scene, 'player-jump', framesFor(spec.texture, spec.anims.jump), 1, 0);
-  create(scene, 'player-fall', framesFor(spec.texture, spec.anims.fall), 1, 0);
-  create(scene, 'player-hurt', framesFor(spec.texture, spec.anims.hurt), 1, 0);
-
-  // Per-Guardian animation sets
-  for (const id of CHARACTER_ORDER) {
-    const tex = CHARACTERS[id].textureKey;
-    create(scene, `${id}-idle`, framesFor(tex, [0, 0, 8, 8, 0, 0, 8, 8, 0, 9]), 4, -1);
-    create(scene, `${id}-run`, framesFor(tex, [1, 2, 3, 4]), 12, -1);
-    create(scene, `${id}-jump`, framesFor(tex, [5]), 1, 0);
-    create(scene, `${id}-fall`, framesFor(tex, [6]), 1, 0);
-    create(scene, `${id}-hurt`, framesFor(tex, [7]), 1, 0);
+export function registerAnimations(scene: Phaser.Scene): void {
+  for (const tex of Object.keys(HERO_SHEETS)) {
+    const look = tex.replace('hero-', '');
+    for (const clip of Object.keys(CLIP_FRAMES) as ClipName[]) {
+      const { rate, repeat } = CLIP_PLAYBACK[clip];
+      create(scene, `${look}-${clip}`, tex, CLIP_FRAMES[clip], rate, repeat);
+    }
   }
 
-  create(
-    scene,
-    'walker-walk',
-    [
-      { key: TEX.walker, frame: 0 },
-      { key: TEX.walker, frame: 1 },
-    ],
-    6,
-    -1,
-  );
+  for (const [id, c] of Object.entries(CREATURES)) {
+    const loop = Array.from({ length: Math.min(6, c.frames) }, (_, i) => i);
+    const rate = id.startsWith('npc') ? 5 : id === 'walker' || id === 'sentinel' ? 10 : 9;
+    create(scene, `${id}-move`, id, loop, rate, -1);
+  }
+  create(scene, 'sentinel-attack', 'sentinel', [6, 7, 7, 7], 8, 0);
 
-  create(
-    scene,
-    'umbra-idle',
-    [
-      { key: TEX.umbra, frame: 0 },
-      { key: TEX.umbra, frame: 1 },
-    ],
-    4,
-    -1,
-  );
-
-  create(
-    scene,
-    'umbra-vulnerable',
-    [
-      { key: TEX.umbra, frame: 2 },
-      { key: TEX.umbra, frame: 3 },
-    ],
-    6,
-    -1,
-  );
+  const pose = (name: string) => UMBRA_POSES.flatMap((p, i) => (p === name ? [i] : []));
+  create(scene, 'umbra-idle', 'umbra', pose('idle'), 8, -1);
+  create(scene, 'umbra-open', 'umbra', pose('open'), 7, -1);
+  create(scene, 'umbra-windup', 'umbra', pose('windup'), 7, -1);
+  create(scene, 'umbra-slash', 'umbra', pose('slash'), 9, 0);
+  create(scene, 'umbra-stagger', 'umbra', pose('stagger'), 1, 0);
 }
 
 function create(
   scene: Phaser.Scene,
   key: string,
-  frames: Phaser.Types.Animations.AnimationFrame[],
+  texture: string,
+  frames: number[],
   frameRate: number,
   repeat: number,
 ): void {
-  if (scene.anims.exists(key)) return;
-  scene.anims.create({ key, frames, frameRate, repeat });
+  if (scene.anims.exists(key) || !scene.textures.exists(texture)) return;
+  scene.anims.create({ key, frames: frames.map((frame) => ({ key: texture, frame })), frameRate, repeat });
 }

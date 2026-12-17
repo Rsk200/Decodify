@@ -1,3 +1,4 @@
+import type Phaser from 'phaser';
 import { GAME } from '@/config/game';
 import type { CharacterId } from '@/types';
 
@@ -91,3 +92,13 @@ export const UI_TEXT = {
     color: UI_COLORS.mutedHex,
   },
 } as const;
+
+/** Engraved-metal finish for display headings: gold-to-ice gradient, dark rim and a soft glow. */
+export function paintMetalText(
+  text: Phaser.GameObjects.Text,
+  stops: readonly string[] = ['#ffffff', '#fff1c4', '#f2b84b', '#fff6d8', '#b9782c'],
+): Phaser.GameObjects.Text {
+  const g = text.context.createLinearGradient(0, text.height * 0.12, 0, text.height * 0.88);
+  stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
+  return text.setFill(g).setStroke('#150b22', 7).setShadow(0, 4, '#05030c', 10, true, false);
+}

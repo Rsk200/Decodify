@@ -36,7 +36,7 @@ export class TuningPanel {
       .setStrokeStyle(2, 0x3a465a, 1);
 
     this.text = scene.add.text(-width / 2 + 16, -height / 2 + 12, '', {
-      fontFamily: GAME.MONO,
+      fontFamily: GAME.CODE,
       fontSize: '12px',
       color: '#dbe7ff',
       lineSpacing: 4,

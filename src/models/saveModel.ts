@@ -13,6 +13,7 @@ export interface LevelStatEntry {
   secretFound: boolean;
   bestTimeMs: number | null;
   deaths: number;
+  bestCombo?: number;
 }
 
 export interface StorySeenState {
@@ -54,6 +55,7 @@ export function defaultBindings(): KeyBindings {
     dash: 'ShiftLeft',
     primary: 'KeyE',
     secondary: 'KeyQ',
+    strike: 'KeyF',
   };
 }
 
@@ -191,6 +193,7 @@ export function migrateSaveData(raw: unknown): SaveDataV2 {
             secretFound: Boolean(stat.secretFound),
             bestTimeMs: typeof stat.bestTimeMs === 'number' ? stat.bestTimeMs : null,
             deaths: Number(stat.deaths ?? 0),
+            bestCombo: Number(stat.bestCombo ?? 0),
           };
           if (!best[id]) {
             best[id] = { coins: levelStats[id].crystals, score: levelStats[id].score };

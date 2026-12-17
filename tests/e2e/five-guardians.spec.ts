@@ -172,7 +172,7 @@ test('L5 Umbra 3-phase boss fight, victory, reunion ending, and chapter two teas
   await page.evaluate(() => {
     const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
     const scene = game.scene.getScene('Game');
-    scene.player.body.reset(59 * 32, 14 * 32);
+    scene.player.body.reset(scene.boss.x - 9 * 32, 14 * 32);
   });
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyE');
@@ -183,7 +183,7 @@ test('L5 Umbra 3-phase boss fight, victory, reunion ending, and chapter two teas
     const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
     const scene = game.scene.getScene('Game');
     const boss = scene.reactives.find((r: any) => typeof r.takeBossHit === 'function');
-    if (boss) boss.takeBossHit(5);
+    if (boss) boss.takeBossHit(8);
   });
   await page.waitForTimeout(480);
 
@@ -191,7 +191,7 @@ test('L5 Umbra 3-phase boss fight, victory, reunion ending, and chapter two teas
     const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
     const scene = game.scene.getScene('Game');
     const boss = scene.reactives.find((r: any) => typeof r.takeBossHit === 'function');
-    if (boss) boss.takeBossHit(4);
+    if (boss) boss.takeBossHit(5);
   });
   await page.waitForTimeout(480);
   await page.keyboard.press('Digit1');

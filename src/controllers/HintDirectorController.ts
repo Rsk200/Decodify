@@ -20,7 +20,7 @@ import type { GameScene } from '@/scenes/GameScene';
  */
 export class HintDirectorController {
   private model = new HintEscalationModel();
-  private pipSprite: Phaser.GameObjects.Image;
+  private pipSprite: Phaser.GameObjects.Sprite;
   private pipTargetOverride: { x: number; y: number; until: number } | null = null;
   private pulseRing?: Phaser.GameObjects.Arc;
 
@@ -30,7 +30,8 @@ export class HintDirectorController {
     private checkpoints: CheckpointModel,
   ) {
     this.pipSprite = scene.add
-      .image(scene.player.x - 22, scene.player.y - 24, TEX.pip)
+      .sprite(scene.player.x - 22, scene.player.y - 24, TEX.pip, 0)
+      .play('pip-move')
       .setDepth(DEPTH.player + 2)
       .setAlpha(0.92);
 
@@ -62,8 +63,8 @@ export class HintDirectorController {
     this.checkpoints.tickSection(delta);
 
     // Smooth companion follow (or fly-to-show target during Tier 3 hint)
-    let destX = player.x - player.direction * 22;
-    let destY = player.y - 22 + Math.sin(time * 0.005) * 4;
+    let destX = player.x - player.direction * 34;
+    let destY = player.y - 48 + Math.sin(time * 0.005) * 4;
 
     if (this.pipTargetOverride && time < this.pipTargetOverride.until) {
       destX = this.pipTargetOverride.x;

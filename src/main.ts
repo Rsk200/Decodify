@@ -4,6 +4,7 @@ import '@/content';
 
 import { GAME } from '@/config/game';
 import { TUNING } from '@/config/physics';
+import { RENDER_SCALE, SOFTWARE_GPU, installHd } from '@/core/hd';
 import { BootScene, PreloadScene, TitleScene } from '@/scenes/BootScene';
 import { CreditsScene } from '@/scenes/CreditsScene';
 import { DeathPromptScene } from '@/scenes/DeathPromptScene';
@@ -20,11 +21,13 @@ import { UnlockSequenceScene } from '@/scenes/UnlockSequenceScene';
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game',
-  width: GAME.WIDTH,
-  height: GAME.HEIGHT,
+  width: GAME.WIDTH * RENDER_SCALE,
+  height: GAME.HEIGHT * RENDER_SCALE,
   backgroundColor: '#141228',
-  pixelArt: true,
-  roundPixels: true,
+  antialias: true,
+  roundPixels: false,
+  // Without a GPU the multi-texture shader is the bottleneck, so fall back to one texture per batch.
+  ...(SOFTWARE_GPU ? { maxTextures: 1 } : {}),
   input: {
     gamepad: true,
   },
@@ -56,6 +59,18 @@ const config: Phaser.Types.Core.GameConfig = {
     CreditsScene,
   ],
 };
+
+installHd();
+
+// Text is rasterised once, so the bundled fonts must be ready first (never wait longer than 2 s).
+await Promise.race([
+  Promise.all(
+    ['900 32px Cinzel', '700 32px Cinzel', '600 16px Rajdhani', '700 16px Rajdhani'].map((f) =>
+      document.fonts.load(f),
+    ),
+  ).catch(() => undefined),
+  new Promise((resolve) => setTimeout(resolve, 2000)),
+]);
 
 const game = new Phaser.Game(config);
 

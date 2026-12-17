@@ -6,6 +6,7 @@ import { save } from '@/systems/SaveManager';
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
 import { Panel } from '@/views/ui/components/Panel';
+import { CRIMSON_METAL, addHeading } from '@/views/ui/cinema';
 import { UI_COLORS } from '@/views/ui/theme';
 import type { GameScene } from '@/scenes/GameScene';
 
@@ -39,6 +40,7 @@ export class DeathPromptScene extends Phaser.Scene {
     this.outOfHearts = Boolean(data?.outOfHearts);
     this.padArmedAt = this.time.now + 450;
     input.clearTransient();
+    this.scene.bringToTop();
 
     const cx = GAME.WIDTH / 2;
     const cy = GAME.HEIGHT / 2;
@@ -67,38 +69,27 @@ export class DeathPromptScene extends Phaser.Scene {
       depth: DEPTH.overlay - 1,
     });
 
-    const title = this.add
-      .text(cx, cy - 128, this.outOfHearts ? 'OUT OF HEARTS' : 'YOU FELL!', {
-        fontFamily: GAME.DISPLAY_FONT,
-        fontSize: '34px',
-        fontStyle: 'bold',
-        color: UI_COLORS.dangerHex,
-        stroke: '#0b0917',
-        strokeThickness: 7,
-      })
-      .setOrigin(0.5)
-      .setDepth(DEPTH.overlay)
-      .setShadow(0, 4, '#000000aa', 10);
+    const title = addHeading(this, cx, cy - 126, this.outOfHearts ? 'OUT OF HEARTS' : 'YOU FELL', 38, CRIMSON_METAL).setDepth(DEPTH.overlay);
 
     const livesText = this.outOfHearts
       ? `Respawning refills your hearts to ${STARTING_LIVES}.`
-      : `${'♥ '.repeat(Math.max(0, data.lives)).trim()}   ${data.lives} heart${data.lives === 1 ? '' : 's'} left`;
+      : `${data.lives} heart${data.lives === 1 ? '' : 's'} left`;
     this.add
-      .text(cx, cy - 88, livesText, {
+      .text(cx, cy - 84, livesText, {
         fontFamily: GAME.FONT,
-        fontSize: '15px',
+        fontSize: '18px',
         color: this.outOfHearts ? UI_COLORS.mutedHex : '#ff8a9a',
       })
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
     const cpLabel = hasCheckpoint
-      ? `Respawn at Checkpoint ${data.checkpointIndex + 1}/${data.totalCheckpoints}`
-      : 'Respawn · Keep Crystals';
+      ? `Respawn at checkpoint ${data.checkpointIndex + 1}/${data.totalCheckpoints}`
+      : 'Respawn and keep crystals';
 
     const items: Array<{ label: string; primary?: boolean; accent?: number; action: () => void }> = [
       { label: cpLabel, primary: true, accent: UI_COLORS.crystalCyan, action: () => this.choose('checkpoint') },
-      { label: 'Restart Stage from Beginning', action: () => this.choose('restart') },
+      { label: 'Restart the stage', action: () => this.choose('restart') },
       { label: 'World Map', action: () => this.choose('map') },
     ];
 
@@ -115,10 +106,10 @@ export class DeathPromptScene extends Phaser.Scene {
     });
 
     this.add
-      .text(cx, cy + 142, 'ENTER / C  checkpoint   ·   R  restart   ·   ESC  map\nTip: Settings → On Death can auto-pick next time', {
-        fontFamily: GAME.MONO,
-        fontSize: '11px',
-        color: UI_COLORS.mutedHex,
+      .text(cx, cy + 142, 'C checkpoint     R restart     ESC map\nSettings can choose this for you next time', {
+        fontFamily: GAME.FONT,
+        fontSize: '14px',
+        color: '#b6afdc',
         align: 'center',
         lineSpacing: 4,
       })

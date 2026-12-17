@@ -1,5 +1,6 @@
 import { bus } from '@/core/EventBus';
 import { save } from '@/systems/SaveManager';
+import { SONGS, midiHz, stepEvents } from '@/views/audio/score';
 
 export type MusicTrackId =
   | 'none'
@@ -14,160 +15,10 @@ export type MusicTrackId =
   | 'boss3'
   | 'ending';
 
-interface NoteStep {
-  lead: number;
-  bass: number;
-  arp?: number;
-}
-
-const TRACK_PATTERNS: Record<Exclude<MusicTrackId, 'none'>, { bpm: number; wave: OscillatorType; steps: NoteStep[] }> = {
-  title: {
-    bpm: 96,
-    wave: 'triangle',
-    steps: [
-      { lead: 523.25, bass: 130.81, arp: 659.25 },
-      { lead: 587.33, bass: 130.81, arp: 783.99 },
-      { lead: 659.25, bass: 164.81, arp: 987.77 },
-      { lead: 783.99, bass: 196.0, arp: 659.25 },
-      { lead: 659.25, bass: 174.61, arp: 523.25 },
-      { lead: 587.33, bass: 146.83, arp: 698.46 },
-      { lead: 523.25, bass: 130.81, arp: 659.25 },
-      { lead: 493.88, bass: 123.47, arp: 587.33 },
-    ],
-  },
-  forest: {
-    bpm: 112,
-    wave: 'triangle',
-    steps: [
-      { lead: 587.33, bass: 146.83, arp: 880 },
-      { lead: 659.25, bass: 146.83, arp: 739.99 },
-      { lead: 739.99, bass: 185.0, arp: 880 },
-      { lead: 880.0, bass: 220.0, arp: 1108.73 },
-      { lead: 739.99, bass: 196.0, arp: 880 },
-      { lead: 659.25, bass: 164.81, arp: 783.99 },
-      { lead: 587.33, bass: 146.83, arp: 739.99 },
-      { lead: 659.25, bass: 164.81, arp: 880 },
-    ],
-  },
-  cavern: {
-    bpm: 102,
-    wave: 'sine',
-    steps: [
-      { lead: 440.0, bass: 110.0, arp: 659.25 },
-      { lead: 523.25, bass: 110.0, arp: 880.0 },
-      { lead: 587.33, bass: 130.81, arp: 783.99 },
-      { lead: 659.25, bass: 146.83, arp: 987.77 },
-      { lead: 523.25, bass: 130.81, arp: 659.25 },
-      { lead: 493.88, bass: 123.47, arp: 587.33 },
-      { lead: 440.0, bass: 110.0, arp: 659.25 },
-      { lead: 392.0, bass: 98.0, arp: 587.33 },
-    ],
-  },
-  aqueduct: {
-    bpm: 108,
-    wave: 'sine',
-    steps: [
-      { lead: 493.88, bass: 123.47, arp: 739.99 },
-      { lead: 587.33, bass: 146.83, arp: 880.0 },
-      { lead: 659.25, bass: 164.81, arp: 987.77 },
-      { lead: 739.99, bass: 185.0, arp: 1174.66 },
-      { lead: 659.25, bass: 164.81, arp: 880.0 },
-      { lead: 587.33, bass: 146.83, arp: 739.99 },
-      { lead: 523.25, bass: 130.81, arp: 659.25 },
-      { lead: 587.33, bass: 146.83, arp: 783.99 },
-    ],
-  },
-  citadel: {
-    bpm: 118,
-    wave: 'triangle',
-    steps: [
-      { lead: 659.25, bass: 164.81, arp: 987.77 },
-      { lead: 783.99, bass: 164.81, arp: 1174.66 },
-      { lead: 880.0, bass: 196.0, arp: 1318.51 },
-      { lead: 783.99, bass: 185.0, arp: 987.77 },
-      { lead: 698.46, bass: 174.61, arp: 880.0 },
-      { lead: 659.25, bass: 164.81, arp: 783.99 },
-      { lead: 587.33, bass: 146.83, arp: 698.46 },
-      { lead: 659.25, bass: 164.81, arp: 987.77 },
-    ],
-  },
-  inferno: {
-    bpm: 128,
-    wave: 'sawtooth',
-    steps: [
-      { lead: 293.66, bass: 73.42, arp: 440.0 },
-      { lead: 311.13, bass: 73.42, arp: 466.16 },
-      { lead: 349.23, bass: 87.31, arp: 523.25 },
-      { lead: 392.0, bass: 98.0, arp: 587.33 },
-      { lead: 349.23, bass: 87.31, arp: 523.25 },
-      { lead: 311.13, bass: 77.78, arp: 466.16 },
-      { lead: 293.66, bass: 73.42, arp: 440.0 },
-      { lead: 261.63, bass: 65.41, arp: 392.0 },
-    ],
-  },
-  boss1: {
-    bpm: 136,
-    wave: 'sawtooth',
-    steps: [
-      { lead: 329.63, bass: 82.41, arp: 493.88 },
-      { lead: 349.23, bass: 82.41, arp: 523.25 },
-      { lead: 392.0, bass: 98.0, arp: 587.33 },
-      { lead: 349.23, bass: 87.31, arp: 523.25 },
-      { lead: 329.63, bass: 82.41, arp: 493.88 },
-      { lead: 293.66, bass: 73.42, arp: 440.0 },
-      { lead: 311.13, bass: 77.78, arp: 466.16 },
-      { lead: 329.63, bass: 82.41, arp: 659.25 },
-    ],
-  },
-  boss2: {
-    bpm: 148,
-    wave: 'sawtooth',
-    steps: [
-      { lead: 392.0, bass: 98.0, arp: 587.33 },
-      { lead: 415.3, bass: 98.0, arp: 622.25 },
-      { lead: 466.16, bass: 116.54, arp: 698.46 },
-      { lead: 523.25, bass: 130.81, arp: 783.99 },
-      { lead: 466.16, bass: 116.54, arp: 698.46 },
-      { lead: 415.3, bass: 103.83, arp: 622.25 },
-      { lead: 392.0, bass: 98.0, arp: 587.33 },
-      { lead: 349.23, bass: 87.31, arp: 698.46 },
-    ],
-  },
-  boss3: {
-    bpm: 160,
-    wave: 'square',
-    steps: [
-      { lead: 523.25, bass: 130.81, arp: 783.99 },
-      { lead: 587.33, bass: 146.83, arp: 880.0 },
-      { lead: 659.25, bass: 164.81, arp: 987.77 },
-      { lead: 783.99, bass: 196.0, arp: 1174.66 },
-      { lead: 698.46, bass: 174.61, arp: 1046.5 },
-      { lead: 659.25, bass: 164.81, arp: 987.77 },
-      { lead: 783.99, bass: 196.0, arp: 1174.66 },
-      { lead: 1046.5, bass: 130.81, arp: 1318.51 },
-    ],
-  },
-  ending: {
-    bpm: 92,
-    wave: 'triangle',
-    steps: [
-      { lead: 523.25, bass: 130.81, arp: 783.99 },
-      { lead: 659.25, bass: 164.81, arp: 1046.5 },
-      { lead: 783.99, bass: 196.0, arp: 1174.66 },
-      { lead: 1046.5, bass: 261.63, arp: 1318.51 },
-      { lead: 880.0, bass: 220.0, arp: 1046.5 },
-      { lead: 783.99, bass: 196.0, arp: 987.77 },
-      { lead: 698.46, bass: 174.61, arp: 880.0 },
-      { lead: 659.25, bass: 130.81, arp: 783.99 },
-    ],
-  },
-};
-
 /**
- * Self-contained Web Audio procedural synthesizer & mixer (§14).
- * Never requires external audio files, respects Master/Music/SFX volume settings,
- * ducks music by -6 dB during dialogue, crossfades tracks over 800 ms,
- * and adds ±5% random pitch variation on repeated SFX.
+ * Synthesized audio (`src/views/audio/AudioView.ts`): no sample files, so nothing to load and
+ * nothing to fail offline. Music comes from `score.ts`, played by a look-ahead scheduler through
+ * a shared convolution reverb; SFX are layered oscillators and filtered noise.
  */
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -177,6 +28,10 @@ class AudioEngine {
   private currentTrack: MusicTrackId = 'none';
   private stepIndex = 0;
   private loopTimer: ReturnType<typeof setTimeout> | null = null;
+  private reverb: ConvolverNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private trackBus: GainNode | null = null;
+  private nextStepAt = 0;
   private ducked = false;
   private gestureBound = false;
 
@@ -218,9 +73,14 @@ class AudioEngine {
         this.musicGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
 
+        const limiter = this.ctx.createDynamicsCompressor();
+        limiter.threshold.value = -14;
+        limiter.ratio.value = 5;
         this.musicGain.connect(this.masterGain);
         this.sfxGain.connect(this.masterGain);
-        this.masterGain.connect(this.ctx.destination);
+        this.masterGain.connect(limiter);
+        limiter.connect(this.ctx.destination);
+        this.buildSpace();
         this.applyVolumes();
       }
       if (this.ctx.state === 'suspended') {
@@ -238,8 +98,8 @@ class AudioEngine {
     const master = s.muted ? 0 : Math.max(0, Math.min(1, s.masterVolume));
     // -6 dB duck during dialogue ≈ ×0.5 amplitude
     const duckMult = this.ducked ? 0.5 : 1.0;
-    const music = Math.max(0, Math.min(1, s.musicVolume)) * 0.22 * duckMult;
-    const sfx = Math.max(0, Math.min(1, s.sfxVolume)) * 0.35;
+    const music = Math.max(0, Math.min(1, s.musicVolume)) * 0.85 * duckMult;
+    const sfx = Math.max(0, Math.min(1, s.sfxVolume)) * 0.75;
 
     this.masterGain.gain.setTargetAtTime(master, now, 0.04);
     this.musicGain.gain.setTargetAtTime(music, now, 0.12);
@@ -255,43 +115,183 @@ class AudioEngine {
     if (this.currentTrack === track) return;
     this.currentTrack = track;
     this.stepIndex = 0;
+    const old = this.trackBus;
+    this.trackBus = null;
+    if (old && this.ctx) {
+      const now = this.ctx.currentTime;
+      old.gain.cancelScheduledValues(now);
+      old.gain.setTargetAtTime(0, now, 0.16);
+      setTimeout(() => old.disconnect(), 1400);
+    }
     if (this.loopTimer) {
       clearTimeout(this.loopTimer);
       this.loopTimer = null;
     }
     if (track === 'none') return;
 
-    // 800 ms gentle crossfade swell on music bus
-    if (this.ctx && this.musicGain) {
-      const now = this.ctx.currentTime;
-      const target =
-        Math.max(0, Math.min(1, save.settings.musicVolume)) * 0.22 * (this.ducked ? 0.5 : 1);
-      this.musicGain.gain.setValueAtTime(0.001, now);
-      this.musicGain.gain.linearRampToValueAtTime(target, now + 0.8);
-    }
-
-    this.scheduleNextMusicStep();
+    this.scheduleMusic();
   }
 
-  private scheduleNextMusicStep(): void {
-    if (this.currentTrack === 'none') return;
-    const def = TRACK_PATTERNS[this.currentTrack];
-    const stepMs = Math.round((60_000 / def.bpm) * 0.5);
+  /** Shared hall reverb and white-noise source. */
+  private buildSpace(): void {
+    if (!this.ctx || !this.musicGain) return;
+    const rate = this.ctx.sampleRate;
+    const noise = this.ctx.createBuffer(1, rate, rate);
+    const nd = noise.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    this.noiseBuffer = noise;
 
-    if (this.ctx && this.ctx.state === 'running' && this.musicGain && !save.settings.muted) {
-      const note = def.steps[this.stepIndex % def.steps.length];
-      const dur = stepMs / 1000;
-      this.tone(this.musicGain, note.lead, def.wave, dur * 0.85, 0.24, false);
-      if (this.stepIndex % 2 === 0) {
-        this.tone(this.musicGain, note.bass, 'triangle', dur * 1.7, 0.32, false);
+    const len = Math.floor(rate * 2.2);
+    const hall = this.ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = hall.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+    }
+    this.reverb = this.ctx.createConvolver();
+    this.reverb.buffer = hall;
+    const wet = this.ctx.createGain();
+    wet.gain.value = 0.5;
+    this.reverb.connect(wet);
+    wet.connect(this.musicGain);
+  }
+
+  /** Books notes ~300 ms ahead on the audio clock, so timer jitter never reaches the music. */
+  private scheduleMusic(): void {
+    if (this.currentTrack === 'none') return;
+    const song = SONGS[this.currentTrack];
+    const stepSec = 60 / song.bpm / 4;
+    if (this.ctx && this.ctx.state === 'running' && this.musicGain) {
+      const now = this.ctx.currentTime;
+      if (!this.trackBus) {
+        this.trackBus = this.ctx.createGain();
+        this.trackBus.gain.setValueAtTime(0.0001, now);
+        this.trackBus.gain.exponentialRampToValueAtTime(1, now + 0.9);
+        this.trackBus.connect(this.musicGain);
+        this.nextStepAt = now + 0.06;
       }
-      if (note.arp) {
-        this.tone(this.musicGain, note.arp, 'sine', dur * 0.45, 0.12, false);
+      if (this.nextStepAt < now - 0.5) this.nextStepAt = now + 0.05; // tab was asleep
+      while (this.nextStepAt < now + 0.3) {
+        for (const ev of stepEvents(song, this.stepIndex)) {
+          if (ev.kind === 'note') this.voice(ev.voice, midiHz(ev.midi), this.nextStepAt, ev.steps * stepSec, ev.gain);
+          else this.drum(ev.drum, this.nextStepAt, ev.gain);
+        }
+        this.stepIndex += 1;
+        this.nextStepAt += stepSec;
       }
     }
+    this.loopTimer = setTimeout(() => this.scheduleMusic(), 90);
+  }
 
-    this.stepIndex = (this.stepIndex + 1) % def.steps.length;
-    this.loopTimer = setTimeout(() => this.scheduleNextMusicStep(), stepMs);
+  private voice(kind: 'pad' | 'bass' | 'pluck' | 'lead', hz: number, at: number, dur: number, gain: number): void {
+    if (!this.ctx || !this.trackBus) return;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    const env = this.ctx.createGain();
+    filter.connect(env);
+    env.connect(this.trackBus);
+    const end = at + dur;
+    env.gain.setValueAtTime(0.0001, at);
+    const saw = (detune: number, type: OscillatorType = 'sawtooth', mult = 1) => {
+      const o = this.ctx!.createOscillator();
+      o.type = type;
+      o.frequency.value = hz * mult;
+      o.detune.value = detune;
+      o.connect(filter);
+      o.start(at);
+      o.stop(end + 0.5);
+      return o;
+    };
+    if (kind === 'pad') {
+      filter.frequency.setValueAtTime(500, at);
+      filter.frequency.linearRampToValueAtTime(1300, at + dur * 0.5);
+      filter.frequency.linearRampToValueAtTime(600, end);
+      env.gain.linearRampToValueAtTime(gain, at + Math.min(0.6, dur * 0.3));
+      env.gain.setValueAtTime(gain, end - 0.1);
+      env.gain.linearRampToValueAtTime(0.0001, end + 0.45);
+      saw(-8);
+      saw(8);
+      if (this.reverb) env.connect(this.reverb);
+    } else if (kind === 'bass') {
+      filter.frequency.setValueAtTime(900, at);
+      filter.frequency.exponentialRampToValueAtTime(180, at + Math.min(0.35, dur));
+      env.gain.linearRampToValueAtTime(gain, at + 0.012);
+      env.gain.exponentialRampToValueAtTime(0.0001, end);
+      saw(0);
+      saw(0, 'sine', 0.5);
+    } else if (kind === 'pluck') {
+      filter.frequency.setValueAtTime(5200, at);
+      filter.frequency.exponentialRampToValueAtTime(700, at + 0.28);
+      env.gain.linearRampToValueAtTime(gain, at + 0.005);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + 0.42);
+      saw(0, 'triangle');
+      saw(4, 'sine', 2);
+      if (this.reverb) env.connect(this.reverb);
+    } else {
+      filter.frequency.value = 2600;
+      env.gain.linearRampToValueAtTime(gain, at + 0.05);
+      env.gain.setValueAtTime(gain, Math.max(at + 0.06, end - 0.08));
+      env.gain.linearRampToValueAtTime(0.0001, end + 0.12);
+      const a = saw(-4, 'triangle');
+      const b = saw(5, 'square');
+      b.detune.value = 5;
+      const vib = this.ctx.createOscillator();
+      const depth = this.ctx.createGain();
+      vib.frequency.value = 5.2;
+      depth.gain.value = 7;
+      vib.connect(depth);
+      depth.connect(a.detune);
+      depth.connect(b.detune);
+      vib.start(at + 0.18);
+      vib.stop(end + 0.5);
+      if (this.reverb) env.connect(this.reverb);
+    }
+  }
+
+  private drum(kind: 'kick' | 'snare' | 'hat' | 'tom', at: number, gain: number): void {
+    if (!this.ctx || !this.trackBus) return;
+    const env = this.ctx.createGain();
+    env.connect(this.trackBus);
+    if (kind === 'kick' || kind === 'tom') {
+      const o = this.ctx.createOscillator();
+      o.frequency.setValueAtTime(kind === 'kick' ? 150 : 190, at);
+      o.frequency.exponentialRampToValueAtTime(kind === 'kick' ? 42 : 78, at + 0.12);
+      env.gain.setValueAtTime(gain, at);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + (kind === 'kick' ? 0.24 : 0.36));
+      o.connect(env);
+      o.start(at);
+      o.stop(at + 0.4);
+      if (kind === 'tom' && this.reverb) env.connect(this.reverb);
+      return;
+    }
+    const len = kind === 'hat' ? 0.05 : 0.17;
+    env.gain.setValueAtTime(gain, at);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    this.noiseInto(env, kind === 'hat' ? 'highpass' : 'bandpass', kind === 'hat' ? 7000 : 1900, at, len);
+  }
+
+  private noiseInto(dest: AudioNode, type: BiquadFilterType, hz: number, at: number, dur: number, toHz = hz): void {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(hz, at);
+    f.frequency.exponentialRampToValueAtTime(Math.max(40, toHz), at + dur);
+    src.connect(f);
+    f.connect(dest);
+    src.start(at, Math.random() * 0.6, dur + 0.05);
+  }
+
+  /** Filtered noise burst on the SFX bus: blades, air and impact. */
+  private noise(type: BiquadFilterType, fromHz: number, toHz: number, durationSec: number, volume: number): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(volume, now + durationSec * 0.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    g.connect(this.sfxGain);
+    this.noiseInto(g, type, fromHz, now, durationSec, toHz);
   }
 
   /** Play a named synthesized SFX with ±5% pitch variation on repeatable sounds. */
@@ -304,6 +304,29 @@ class AudioEngine {
     switch (key) {
       case 'jump':
         this.sweep(240 * jitter, 520 * jitter, 'triangle', 0.12, 0.42);
+        break;
+      case 'slash':
+        this.noise('bandpass', 5200 * jitter, 900, 0.14, 0.55);
+        this.sweep(900 * jitter, 300, 'triangle', 0.08, 0.12);
+        break;
+      case 'whoosh':
+        this.noise('bandpass', 700, 2600 * jitter, 0.24, 1);
+        break;
+      case 'hit':
+        this.noise('lowpass', 3800, 300, 0.12, 0.7);
+        this.sweep(230 * jitter, 70, 'triangle', 0.13, 0.5);
+        break;
+      case 'clang':
+        this.arp([1720 * jitter, 2590 * jitter], 'triangle', 0.02, 0.26);
+        this.ringOut(1180 * jitter, 0.4, 0.2);
+        this.noise('highpass', 5000, 3000, 0.05, 0.4);
+        break;
+      case 'deflect':
+        this.ringOut(1560 * jitter, 0.5, 0.26);
+        this.sweep(500, 1900 * jitter, 'sine', 0.16, 0.36);
+        break;
+      case 'spring':
+        this.sweep(180 * jitter, 880 * jitter, 'sine', 0.2, 0.45);
         break;
       case 'land':
         this.sweep(150 * jitter, 75 * jitter, 'sine', 0.07, 0.26);
@@ -325,8 +348,13 @@ class AudioEngine {
       case 'checkpoint':
         this.arp([659.25, 987.77, 1318.5], 'sine', 0.08, 0.44);
         break;
-      case 'stomp':
       case 'boss-hit':
+        this.ringOut(620 * jitter, 0.5, 0.24);
+        this.noise('lowpass', 2600, 160, 0.26, 0.8);
+        this.sweep(190, 44, 'sine', 0.3, 0.6);
+        break;
+      case 'stomp':
+        this.noise('lowpass', 2400, 200, 0.12, 0.6);
         this.sweep(340 * jitter, 120 * jitter, 'square', 0.14, 0.48);
         break;
       case 'fizzle':
@@ -381,7 +409,9 @@ class AudioEngine {
         this.arp([293.66, 440, 587.33], 'sawtooth', 0.07, 0.36);
         break;
       case 'boss-roar':
-        this.sweep(160, 58, 'sawtooth', 0.4, 0.55);
+        this.sweep(150, 40, 'sawtooth', 0.8, 0.5);
+        this.sweep(97, 34, 'square', 0.9, 0.3);
+        this.noise('bandpass', 900, 160, 0.9, 0.6);
         break;
       default:
         this.tone(this.sfxGain, 520 * jitter, 'triangle', 0.06, 0.22, false);
@@ -412,6 +442,14 @@ class AudioEngine {
     g.connect(dest);
     osc.start(now);
     osc.stop(now + durationSec + 0.02);
+  }
+
+  /** Struck-metal partials. */
+  private ringOut(hz: number, durationSec: number, volume: number): void {
+    if (!this.sfxGain) return;
+    for (const [m, v] of [[1, 1], [2.76, 0.5], [5.4, 0.25]] as const) {
+      this.tone(this.sfxGain, hz * m, 'sine', durationSec / Math.sqrt(m), volume * v, false);
+    }
   }
 
   private sweep(

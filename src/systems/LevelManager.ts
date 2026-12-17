@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
 import { createEntity } from '@/core/Registry';
-import { tileKeysForTheme } from '@/core/textures';
+import { TERRAIN } from '@/art/manifest';
+import { biomeForTheme } from '@/core/textures';
 import { kindForChar, levelHeight, levelWidth } from '@/data/legend';
 import type { Goal } from '@/entities/Goal';
 import { Spikes } from '@/entities/Spikes';
@@ -71,7 +72,7 @@ export class LevelManager {
   }
 
   private buildTiles(): void {
-    const biomeTiles = tileKeysForTheme(this.def.theme);
+    const terrain = `${biomeForTheme(this.def.theme)}-terrain`;
     const cbOutline = save.settings.colorBlindOutlines;
 
     for (let y = 0; y < this.heightTiles; y++) {
@@ -85,14 +86,18 @@ export class LevelManager {
         switch (kind) {
           case 'solid': {
             this.solidGrid.add(`${x},${y}`);
-            const exposedTop = this.kindAt(x, y - 1) !== 'solid';
-            this.scene.add
-              .image(px, py, exposedTop ? biomeTiles.top : biomeTiles.fill)
-              .setDepth(DEPTH.tiles);
+            this.paintSolid(terrain, x, y, px, py);
             break;
           }
           case 'oneway':
-            this.scene.add.image(px, py, biomeTiles.oneway).setDepth(DEPTH.oneway);
+            {
+              const left = this.kindAt(x - 1, y) === 'oneway';
+              const right = this.kindAt(x + 1, y) === 'oneway';
+              this.scene.add
+                .image(px, y * this.tileSize - TERRAIN.plank.line, terrain, left && right ? 'p1' : left ? 'p2' : 'p0')
+                .setOrigin(0.5, 0)
+                .setDepth(DEPTH.oneway);
+            }
             break;
           case 'spike': {
             const spike = new Spikes(this.scene, px, py);
@@ -110,6 +115,28 @@ export class LevelManager {
             break;
         }
       }
+    }
+  }
+
+  /** Rock body from the seamless macro texture, plus trims wherever the tile meets air. */
+  private paintSolid(terrain: string, x: number, y: number, px: number, py: number): void {
+    const size = this.tileSize;
+    const air = (ax: number, ay: number): boolean =>
+      ax >= 0 && ax < this.widthTiles && ay >= 0 && ay < this.heightTiles && this.kindAt(ax, ay) !== 'solid';
+    const add = (ox: number, oy: number, frame: string): Phaser.GameObjects.Image =>
+      this.scene.add.image(ox, oy, terrain, frame).setDepth(DEPTH.tiles);
+
+    const body = add(px, py, `b${x % 8},${y % 8}`);
+    // Rock far from any surface sinks into shadow so the walkable line reads first.
+    let depth = 0;
+    while (depth < 3 && !air(x, y - 1 - depth) && !air(x - 1 - depth, y) && !air(x + 1 + depth, y)) depth += 1;
+    if (depth > 0) body.setTint([0xffffff, 0xc4c0d0, 0x8d88a2, 0x5f5a76][depth]);
+
+    if (air(x - 1, y)) add(x * size, py, `s${y % 8}`).setOrigin(0, 0.5);
+    if (air(x + 1, y)) add((x + 1) * size, py, `s${y % 8}`).setOrigin(1, 0.5).setFlipX(true);
+    if (air(x, y + 1)) add(px, (y + 1) * size - 12, `u${x % 8}`).setOrigin(0.5, 0);
+    if (air(x, y - 1) || y === 0) {
+      add(px, y * size - TERRAIN.cap.line, `c${x % 8}`).setOrigin(0.5, 0).setDepth(DEPTH.tiles + 0.5);
     }
   }
 

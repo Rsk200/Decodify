@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
 import { bus } from '@/core/EventBus';
+import { heroLook, portraitTexture } from '@/core/heroLook';
 import { TEX } from '@/core/textures';
 import { getLevel } from '@/levels/worlds';
 import { CHARACTERS } from '@/models/characters';
+import { COMBO_WINDOW_MS } from '@/models/comboModel';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { save } from '@/systems/SaveManager';
@@ -13,27 +15,46 @@ import {
   AbilitySlot,
   BossHealthBar,
   CheckpointPips,
+  ComboMeter,
   HeartBar,
   HintBubble,
+  drawHudPlate,
+  showBossTitle,
 } from '@/views/ui/components/HudWidgets';
 import { UI_COLORS } from '@/views/ui/theme';
 
+/** Ability id → medallion icon. */
+const ABILITY_ICON: Record<string, string> = {
+  'crystal-dash': 'ico-dash',
+  'tide-pulse': 'ico-wave',
+  'bubble-shield': 'ico-bubble',
+  'water-glide': 'ico-dash',
+  'freeze-ray': 'ico-freeze',
+  'ice-block': 'ico-block',
+  'ice-slide': 'ico-dash',
+  'fire-blast': 'ico-fire',
+  'heat-aura': 'ico-aura',
+  'flame-dash': 'ico-dash',
+};
+
 /**
  * HUD Scene (§5.5):
- *  - Top-left: reactive Guardian portrait + HeartBar (up to cap 5)
- *  - Top-centre: level title (fades out after 3 s) + CheckpointPips (◇◇◇ -> ◆◆◇)
- *  - Top-right: crystal counter (+1 pop) + secret Core fragment indicator (◆/◇)
- *  - Bottom-left: AbilitySlot widgets with live key/gamepad glyphs + radial cooldowns
- *  - Dynamic: BossHealthBar (3-phase markers) & Pip HintBubble (with ✦ AI badge)
+ *  - Top-left: reactive Guardian portrait + life crystals
+ *  - Top-centre: stage name (fades after 3 s) + checkpoint gems
+ *  - Top-right: crystal counter, secret shard socket, pause; combo meter below
+ *  - Under the portrait: strike + ability medallions with live key glyphs and cooldown sweeps
+ *  - Dynamic: boss health bar, boss name card and Pip's hint card
  */
 export class HudScene extends Phaser.Scene {
   private portrait!: Phaser.GameObjects.Image;
-  private portraitFrame!: Phaser.GameObjects.Rectangle;
+  private portraitFrame!: Phaser.GameObjects.Graphics;
   private heartBar!: HeartBar;
   private levelNameText!: Phaser.GameObjects.Text;
   private checkpointPips!: CheckpointPips;
   private coinsText!: Phaser.GameObjects.Text;
-  private secretText!: Phaser.GameObjects.Text;
+  private secretIcon!: Phaser.GameObjects.Image;
+  private combo!: ComboMeter;
+  private slotStrike!: AbilitySlot;
   private toast!: Phaser.GameObjects.Text;
   private slotPrimary!: AbilitySlot;
   private slotSecondary!: AbilitySlot;
@@ -61,29 +82,18 @@ export class HudScene extends Phaser.Scene {
 
     // Top-left & top-right glass backing plates
     const plates = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.hud - 1);
-    plates.fillStyle(0x000000, 0.28);
-    plates.fillRoundedRect(8, 10, 196, 46, 14);
-    plates.fillRoundedRect(GAME.WIDTH - 172, 10, 164, 34, 12);
-    plates.fillStyle(UI_COLORS.bgBase, 0.62);
-    plates.fillRoundedRect(6, 6, 196, 46, 14);
-    plates.fillRoundedRect(GAME.WIDTH - 174, 9, 164, 34, 12);
-    plates.lineStyle(1, UI_COLORS.panelBorder, 0.7);
-    plates.strokeRoundedRect(6, 6, 196, 46, 14);
-    plates.strokeRoundedRect(GAME.WIDTH - 174, 9, 164, 34, 12);
+    drawHudPlate(plates, 34, 12, 168, 34);
+    drawHudPlate(plates, GAME.WIDTH - 182, 12, 170, 34);
 
-    // Top-left: Guardian Portrait + Hearts
-    this.portraitFrame = this.add
-      .rectangle(30, 30, 42, 42, UI_COLORS.panel, 0.92)
-      .setStrokeStyle(2, UI_COLORS.crystalCyan, 0.9)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud);
-
+    // Top-left: Guardian medallion + hearts
     this.portrait = this.add
-      .image(30, 30, 'portrait-arin')
+      .image(34, 32, portraitTexture(heroLook(gameState.activeCharacter)))
       .setScrollFactor(0)
+      .setScale(1.28)
       .setDepth(DEPTH.hud + 1);
+    this.portraitFrame = this.add.graphics({ x: 34, y: 32 }).setScrollFactor(0).setDepth(DEPTH.hud + 2);
 
-    this.heartBar = new HeartBar(this, 62, 30);
+    this.heartBar = new HeartBar(this, 70, 29);
 
     // Top-centre: Level Title (fades after 3 s) + Checkpoint Pips
     this.levelNameText = this.add
@@ -109,68 +119,63 @@ export class HudScene extends Phaser.Scene {
 
     // Top-right: Crystals + Secret Fragment + Pause button
     const crystalIcon = this.add
-      .image(GAME.WIDTH - 148, 26, TEX.coin)
+      .image(GAME.WIDTH - 160, 29, TEX.coin)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     this.coinsText = this.add
-      .text(GAME.WIDTH - 130, 26, '0', {
+      .text(GAME.WIDTH - 143, 29, '0', {
         fontFamily: GAME.MONO,
-        fontSize: '17px',
+        fontSize: '21px',
         fontStyle: 'bold',
-        color: UI_COLORS.crystalCyanHex,
+        color: '#dffaff',
       })
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
-    this.secretText = this.add
-      .text(GAME.WIDTH - 68, 26, '◇', {
-        fontFamily: GAME.FONT,
-        fontSize: '18px',
-        color: UI_COLORS.goldHex,
-      })
-      .setOrigin(0.5)
+    this.secretIcon = this.add
+      .image(GAME.WIDTH - 76, 29, TEX.secret)
       .setScrollFactor(0)
+      .setScale(0.9)
       .setDepth(DEPTH.hud);
 
+    const pause = this.add.graphics({ x: GAME.WIDTH - 34, y: 29 }).setScrollFactor(0).setDepth(DEPTH.hud);
+    const drawPause = (hover: boolean) => {
+      pause.clear();
+      pause.fillStyle(hover ? UI_COLORS.gold : 0xf2efff, 1).fillRect(-6, -7, 4, 14).fillRect(2, -7, 4, 14);
+    };
+    drawPause(false);
     this.add
-      .text(GAME.WIDTH - 26, 26, '❚❚', {
-        fontFamily: GAME.MONO,
-        fontSize: '15px',
-        color: UI_COLORS.textHex,
-      })
-      .setOrigin(0.5)
+      .zone(GAME.WIDTH - 34, 29, 40, 34)
       .setScrollFactor(0)
-      .setDepth(DEPTH.hud)
       .setInteractive({ useHandCursor: true })
+      .on('pointerover', () => drawPause(true))
+      .on('pointerout', () => drawPause(false))
       .on('pointerdown', () => this.pauseGame());
 
-    // Bottom-left: Ability Slots with high-contrast backing plate
-    const tray = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.hud - 1);
-    tray.fillStyle(0x000000, 0.28);
-    tray.fillRoundedRect(7, GAME.HEIGHT - 67, 162, 62, 14);
-    tray.fillStyle(UI_COLORS.bgBase, 0.66);
-    tray.fillRoundedRect(5, GAME.HEIGHT - 70, 162, 62, 14);
-    tray.lineStyle(1, UI_COLORS.panelBorder, 0.7);
-    tray.strokeRoundedRect(5, GAME.HEIGHT - 70, 162, 62, 14);
-    this.slotPrimary = new AbilitySlot(this, 36, GAME.HEIGHT - 44);
-    this.slotSecondary = new AbilitySlot(this, 86, GAME.HEIGHT - 44);
-    this.slotDash = new AbilitySlot(this, 136, GAME.HEIGHT - 44);
+    // Under the portrait: strike first, then the Guardian's powers. The ground stays clear.
+    const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    const slotY = 78;
+    this.slotStrike = new AbilitySlot(this, 34, slotY, 18);
+    this.slotPrimary = new AbilitySlot(this, 78, slotY, 18);
+    this.slotSecondary = new AbilitySlot(this, 122, slotY, 18);
+    this.slotDash = new AbilitySlot(this, 166, slotY, 18);
 
     // Dynamic widgets
     this.bossBar = new BossHealthBar(this);
     this.hintBubble = new HintBubble(this);
+    this.combo = new ComboMeter(this);
 
     this.toast = this.add
       .text(GAME.WIDTH / 2, 84, '', {
         fontFamily: GAME.FONT,
-        fontSize: '14px',
+        fontSize: '17px',
         color: UI_COLORS.textHex,
-        backgroundColor: '#141228cc',
+        backgroundColor: '#0b0919d0',
         padding: { x: 14, y: 7 },
         align: 'center',
-        wordWrap: { width: 440 },
+        wordWrap: { width: 520 },
       })
       .setShadow(0, 2, '#000000aa', 3)
       .setOrigin(0.5)
@@ -190,12 +195,17 @@ export class HudScene extends Phaser.Scene {
             scale: { from: 1.28, to: 1 },
             duration: 150,
           });
-          this.spawnPlusPop(GAME.WIDTH - 118, 22, `+${delta}`);
+          this.spawnPlusPop(GAME.WIDTH - 112, 24, `+${delta}`);
         }
       }),
       bus.on('lives:changed', ({ delta }) => {
         this.refreshStats();
-        if (delta && delta < 0) this.flashPortrait(UI_COLORS.danger);
+        if (delta && delta < 0) {
+          this.flashPortrait(UI_COLORS.danger);
+          if (!save.settings.reducedMotion) {
+            this.tweens.add({ targets: this.portrait, x: { from: 28, to: 34 }, duration: 260, ease: 'Bounce.easeOut' });
+          }
+        }
       }),
       bus.on('secret:found', () => this.refreshStats()),
       bus.on('checkpoint:activated', ({ index, total }) => {
@@ -225,6 +235,8 @@ export class HudScene extends Phaser.Scene {
           payload.visible,
         );
       }),
+      bus.on('combo:changed', ({ count, multiplier }) => this.combo.show(count, multiplier, COMBO_WINDOW_MS)),
+      bus.on('boss:intro', ({ name, title }) => showBossTitle(this, name, title)),
       bus.on('settings:changed', () => this.refreshCharacterHud(gameState.activeCharacter)),
       bus.on('toast', ({ text }) => {
         if (text) this.showToast(text);
@@ -237,7 +249,7 @@ export class HudScene extends Phaser.Scene {
 
     this.input.keyboard?.on('keydown-H', () => this.hintBubble.dismiss());
 
-    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+    if (coarse) {
       this.touch = new TouchControls(this);
     }
 
@@ -266,32 +278,37 @@ export class HudScene extends Phaser.Scene {
 
   private refreshCharacterHud(charId: CharacterId): void {
     const cfg = CHARACTERS[charId];
-    this.portrait.setTexture(cfg.portraitKey);
-    this.portraitFrame.setStrokeStyle(2, cfg.accent, 0.95);
+    this.portrait.setTexture(portraitTexture(heroLook(charId)));
+    this.drawPortraitFrame(cfg.accent);
 
-    const pAbility = cfg.abilities.find((a) => a.slot === 'primary');
-    const sAbility = cfg.abilities.find((a) => a.slot === 'secondary');
-    const dAbility = cfg.abilities.find((a) => a.slot === 'dash');
+    this.slotStrike.configure(input.glyphFor('strike'), 'ico-slash', cfg.accent);
+    const slots = [
+      ['primary', this.slotPrimary],
+      ['secondary', this.slotSecondary],
+      ['dash', this.slotDash],
+    ] as const;
+    for (const [slot, widget] of slots) {
+      const ability = cfg.abilities.find((a) => a.slot === slot);
+      const unlocked = slot !== 'dash' || charId !== 'arin' || save.crystalDashUnlocked;
+      widget.configure(
+        input.glyphFor(slot),
+        ABILITY_ICON[ability?.id ?? ''] ?? 'ico-dash',
+        cfg.accent,
+        Boolean(ability) && unlocked,
+      );
+    }
+    // Arin only dashes: keep the medallions side by side.
+    this.slotDash.setX(charId === 'arin' ? 78 : 166);
+  }
 
-    this.slotPrimary.configure(
-      input.glyphFor('primary'),
-      pAbility ? pAbility.name.split(' ')[0] : '',
-      cfg.accent,
-      Boolean(pAbility),
-    );
-    this.slotSecondary.configure(
-      input.glyphFor('secondary'),
-      sAbility ? sAbility.name.split(' ')[0] : '',
-      cfg.accent,
-      Boolean(sAbility),
-    );
-    const dashUnlocked = charId !== 'arin' || save.crystalDashUnlocked;
-    this.slotDash.configure(
-      input.glyphFor('dash'),
-      dAbility ? dAbility.name.split(' ')[0] : 'Dash',
-      cfg.accent,
-      Boolean(dAbility && dashUnlocked),
-    );
+  private drawPortraitFrame(accent: number): void {
+    const g = this.portraitFrame.clear();
+    g.lineStyle(3, 0x1a1020, 1).strokeRect(-24, -24, 48, 48);
+    g.lineStyle(2, accent, 1).strokeRect(-23, -23, 46, 46);
+    g.fillStyle(accent, 1);
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) g.fillTriangle(sx * 26, sy * 26, sx * 14, sy * 26, sx * 26, sy * 14);
+    }
   }
 
   private refreshStats(): void {
@@ -299,17 +316,13 @@ export class HudScene extends Phaser.Scene {
     this.heartBar.updateLives(gameState.lives, 3);
     const secretFound =
       gameState.secretFoundInLevel || Boolean(save.statsFor(this.levelId)?.secretFound);
-    this.secretText
-      .setText(secretFound ? '◆' : '◇')
-      .setColor(secretFound ? UI_COLORS.goldHex : UI_COLORS.mutedHex);
+    this.secretIcon.setTint(secretFound ? 0xffffff : 0x2a2448).setAlpha(secretFound ? 1 : 0.75);
   }
 
   private flashPortrait(tint: number): void {
-    this.portraitFrame.setStrokeStyle(3, tint, 1);
+    this.drawPortraitFrame(tint);
     this.time.delayedCall(260, () => {
-      if (this.portraitFrame?.active) {
-        this.portraitFrame.setStrokeStyle(2, CHARACTERS[gameState.activeCharacter].accent, 0.95);
-      }
+      if (this.portraitFrame?.active) this.drawPortraitFrame(CHARACTERS[gameState.activeCharacter].accent);
     });
   }
 

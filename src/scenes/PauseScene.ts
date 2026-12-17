@@ -1,10 +1,15 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
+import { heroLook } from '@/core/heroLook';
+import { CHARACTERS } from '@/models/characters';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
+import { save } from '@/systems/SaveManager';
+import type { CharacterId } from '@/types';
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
 import { Panel } from '@/views/ui/components/Panel';
+import { addHero } from '@/views/ui/cinema';
 import { UI_COLORS } from '@/views/ui/theme';
 
 /**
@@ -25,6 +30,7 @@ export class PauseScene extends Phaser.Scene {
     this.buttons = [];
     this.focusIdx = 0;
     input.clearTransient();
+    this.scene.bringToTop();
 
     this.add
       .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x090714, 0.78)
@@ -34,9 +40,13 @@ export class PauseScene extends Phaser.Scene {
 
     new Panel(this, GAME.WIDTH / 2, GAME.HEIGHT / 2, 360, 368, {
       accent: UI_COLORS.crystalCyan,
-      title: 'JOURNEY PAUSED',
+      title: 'Paused',
       depth: DEPTH.overlay - 0.5,
     });
+
+    const guardian = gameState.activeCharacter;
+    addHero(this, 152, 486, heroLook(guardian), 3.2, { light: CHARACTERS[guardian].accent }).setDepth(DEPTH.overlay - 0.4);
+    this.drawMoves(guardian);
 
     const items: Array<{ label: string; primary?: boolean; action: () => void }> = [
       { label: 'Resume', primary: true, action: () => this.resume() },
@@ -59,10 +69,10 @@ export class PauseScene extends Phaser.Scene {
     this.setFocus(0);
 
     this.add
-      .text(GAME.WIDTH / 2, GAME.HEIGHT - 36, '↑↓ select   ·   ENTER confirm   ·   ESC/P resume   ·   Q map', {
-        fontFamily: GAME.MONO,
-        fontSize: '12px',
-        color: UI_COLORS.mutedHex,
+      .text(GAME.WIDTH / 2, GAME.HEIGHT - 36, '↑↓ select     ENTER confirm     ESC resume     Q map', {
+        fontFamily: GAME.FONT,
+        fontSize: '15px',
+        color: '#c9c3ea',
       })
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay + 2);
@@ -77,6 +87,28 @@ export class PauseScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-P', () => this.resume());
     this.input.keyboard?.on('keydown-R', () => this.restartCheckpoint());
     this.input.keyboard?.on('keydown-Q', () => this.quit());
+  }
+
+  /** What this Guardian can do, with the player's own key bindings. */
+  private drawMoves(guardian: CharacterId): void {
+    const moves: Array<[string, string]> = [
+      [input.glyphFor('strike'), 'Strike combo'],
+      ...CHARACTERS[guardian].abilities
+        .filter((a) => guardian !== 'arin' || save.crystalDashUnlocked || a.slot !== 'dash')
+        .map((a): [string, string] => [input.glyphFor(a.slot), a.name]),
+    ];
+    const x = 694;
+    this.add
+      .text(x, 178, CHARACTERS[guardian].name, { fontFamily: GAME.DISPLAY_FONT, fontSize: '24px', fontStyle: 'bold', color: CHARACTERS[guardian].accentHex })
+      .setDepth(DEPTH.overlay);
+    moves.forEach(([key, label], i) => {
+      this.add
+        .text(x, 222 + i * 34, key, { fontFamily: GAME.FONT, fontSize: '16px', fontStyle: 'bold', color: '#ffe6a8', backgroundColor: '#1b1730', padding: { x: 8, y: 2 } })
+        .setDepth(DEPTH.overlay);
+      this.add
+        .text(x + 66, 224 + i * 34, label, { fontFamily: GAME.FONT, fontSize: '17px', color: '#ffffff', wordWrap: { width: 180 } })
+        .setDepth(DEPTH.overlay);
+    });
   }
 
   private setFocus(idx: number): void {

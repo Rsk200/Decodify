@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME, SCENES } from '@/config/game';
+import { HERO_ORIGIN_Y } from '@/content/player';
 import { TEX } from '@/core/textures';
 import { CHARACTERS } from '@/models/characters';
 import { UNLOCK_DIALOGUES } from '@/models/dialogue';
@@ -10,7 +11,7 @@ import type { CharacterId, RunResult } from '@/types';
 import { Button } from '@/ui/Button';
 import { audio } from '@/views/audio/AudioView';
 import { DialogueBox } from '@/views/ui/components/DialogueBox';
-import { Panel } from '@/views/ui/components/Panel';
+import { addBackdrop, addDrift, addHero, addHeading, addLight } from '@/views/ui/cinema';
 import { UI_COLORS } from '@/views/ui/theme';
 
 interface UnlockSceneData {
@@ -51,66 +52,78 @@ export class UnlockSequenceScene extends Phaser.Scene {
     audio.playSfx('unlock-fanfare');
 
     const cfg = CHARACTERS[this.guardianId];
-    this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, UI_COLORS.bgBase).setOrigin(0);
+    const biome = ({ aqua: 'cavern', frost: 'aqueduct', ember: 'citadel' } as const)[this.guardianId];
+    addBackdrop(this, biome, 0.42, 180);
+    addDrift(this, [cfg.accent, 0xffffff]);
 
-    // Arena floor for micro-tutorial
-    this.add
-      .rectangle(GAME.WIDTH / 2, 344, 620, 18, 0x352e63, 1)
-      .setStrokeStyle(2, cfg.accent, 0.85);
+    // Stone dais under the Guardian
+    const floor = this.add.graphics();
+    floor.fillStyle(0x0a0714, 0.9).fillRect(0, 372, GAME.WIDTH, 168);
+    floor.fillStyle(cfg.accent, 0.8).fillRect(0, 372, GAME.WIDTH, 2);
+    floor.fillGradientStyle(cfg.accent, cfg.accent, cfg.accent, cfg.accent, 0.2, 0.2, 0, 0).fillRect(0, 374, GAME.WIDTH, 40);
 
-    // Shattering prison visual
-    const prison = this.add.image(GAME.WIDTH / 2 - 120, 304, TEX.prison).setTint(cfg.accent);
+    // Key art on the left, playable-scale hero on the dais for the trial
+    addLight(this, 250, 220, cfg.accent, 5.4, 0.7);
+    const art = addHero(this, 250, 372, this.guardianId, 3.1, { light: cfg.accent });
     this.heroSprite = this.add
-      .sprite(GAME.WIDTH / 2 - 120, 308, cfg.textureKey, 0)
-      .setScale(2.4);
-    if (this.anims.exists(`${this.guardianId}-idle`)) {
-      this.heroSprite.play(`${this.guardianId}-idle`);
-    }
+      .sprite(470, 372 - 15 * 1.6, cfg.textureKey, 0)
+      .setOrigin(0.5, HERO_ORIGIN_Y)
+      .setScale(1.6)
+      .setVisible(false)
+      .play(`${this.guardianId}-idle`);
 
+    // The prism bursts
+    const prison = this.add.image(250, 372, TEX.prison).setOrigin(0.5, 1).setTint(cfg.accent).setScale(2.6);
+    const still = save.settings.reducedMotion;
     this.tweens.add({
       targets: prison,
-      scale: 1.7,
-      alpha: 0,
-      duration: 520,
-      ease: 'Back.easeIn',
-      onComplete: () => prison.destroy(),
+      x: still ? 250 : { from: 246, to: 254 },
+      duration: 50,
+      yoyo: true,
+      repeat: 5,
+      onComplete: () => {
+        prison.destroy();
+        audio.playSfx('spring');
+        if (still) return;
+        this.add
+          .particles(250, 250, TEX.fxShard, {
+            speed: { min: 160, max: 520 },
+            lifespan: { min: 500, max: 1100 },
+            gravityY: 420,
+            rotate: { min: 0, max: 360 },
+            scale: { start: 2.2, end: 0 },
+            tint: [cfg.accent, 0xffffff],
+            emitting: false,
+          })
+          .explode(46);
+        const ring = this.add.image(250, 250, TEX.fxRing).setTint(cfg.accent).setScale(0.4).setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.add({ targets: ring, scale: 7, alpha: 0, duration: 620, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+        this.tweens.add({ targets: art, scale: { from: 1.08, to: 1 }, duration: 420, ease: 'Back.easeOut' });
+        this.cameras.main.flash(160, 255, 255, 255);
+      },
     });
 
     const targetTex =
-      this.guardianId === 'aqua'
-        ? TEX.firepotLit
-        : this.guardianId === 'frost'
-          ? TEX.saw
-          : TEX.obsidianWall;
-    this.targetProp = this.add
-      .image(GAME.WIDTH / 2 + 140, 308, targetTex)
-      .setScale(1.8)
-      .setVisible(false);
+      this.guardianId === 'aqua' ? TEX.firepotLit : this.guardianId === 'frost' ? TEX.saw : TEX.obsidianWall;
+    this.targetProp = this.add.image(800, 372, targetTex).setOrigin(0.5, 1).setScale(1.7).setVisible(false);
 
-    // Power reveal splash card
-    this.revealSplash = this.add.container(GAME.WIDTH / 2, 132);
-    const splashPanel = new Panel(this, 0, 0, 520, 112, { accent: cfg.accent });
-    this.children.remove(splashPanel);
-    const port = this.add.image(-198, 0, cfg.portraitKey).setScale(1.8);
-    const title = this.add
-      .text(-140, -34, `${cfg.name.toUpperCase()} AWAKENS!`, {
-        fontFamily: GAME.DISPLAY_FONT,
-        fontSize: '24px',
-        fontStyle: 'bold',
-        color: cfg.accentHex,
-      })
-      .setOrigin(0, 0);
+    // Power reveal
+    this.revealSplash = this.add.container(660, 108);
+    const name = addHeading(this, 0, 0, cfg.name.toUpperCase(), 62, ['#ffffff', cfg.accentHex, '#ffffff', cfg.accentHex]);
     const sub = this.add
-      .text(-140, 0, `${cfg.title}   ·   ${cfg.abilities[0]?.name ?? 'Elemental Mastery'}`, {
-        fontFamily: GAME.FONT,
-        fontSize: '15px',
-        color: UI_COLORS.textHex,
-      })
-      .setOrigin(0, 0);
-    this.revealSplash.add([splashPanel, port, title, sub]);
+      .text(0, 50, `${cfg.title}`, { fontFamily: GAME.FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffe6a8', stroke: '#150b22', strokeThickness: 5 })
+      .setOrigin(0.5);
+    const powers = this.add
+      .text(0, 82, cfg.abilities.map((a) => a.name).join('     '), { fontFamily: GAME.FONT, fontSize: '24px', color: '#ffffff', stroke: '#150b22', strokeThickness: 4 })
+      .setOrigin(0.5);
+    this.revealSplash.add([name, sub, powers]);
+    if (!still) {
+      this.revealSplash.setAlpha(0);
+      this.tweens.add({ targets: this.revealSplash, alpha: 1, x: { from: 760, to: 660 }, duration: 460, delay: 520, ease: 'Cubic.easeOut' });
+    }
 
     this.promptLabel = this.add
-      .text(GAME.WIDTH / 2, 232, '', {
+      .text(640, 428, '', {
         fontFamily: GAME.FONT,
         fontSize: '18px',
         fontStyle: 'bold',
@@ -151,8 +164,9 @@ export class UnlockSequenceScene extends Phaser.Scene {
     const keyGlyph = formatKeyGlyph(save.settings.bindings.primary);
 
     this.targetProp.setVisible(true);
+    this.heroSprite.setVisible(true);
     this.promptLabel
-      .setText(`MICRO-TRIAL: Press [${keyGlyph}] to cast ${ability?.name ?? 'Ability'}!`)
+      .setText(`Press [${keyGlyph}] to cast ${ability?.name ?? 'Ability'}`)
       .setVisible(true);
   }
 
@@ -164,8 +178,12 @@ export class UnlockSequenceScene extends Phaser.Scene {
     audio.playSfx(cfg.abilities[0]?.sfx ?? 'unlock-fanfare');
 
     // Beam projectile from Guardian to target prop
+    this.heroSprite.play(`${this.guardianId}-cast`);
     const beam = this.add
-      .circle(this.heroSprite.x + 28, this.heroSprite.y, 12, cfg.accent, 1);
+      .image(this.heroSprite.x + 50, this.heroSprite.y - 8, TEX.fxBolt)
+      .setTint(cfg.accent)
+      .setScale(1.8)
+      .setBlendMode(Phaser.BlendModes.ADD);
 
     this.tweens.add({
       targets: beam,
@@ -179,11 +197,14 @@ export class UnlockSequenceScene extends Phaser.Scene {
         } else if (this.guardianId === 'frost') {
           this.targetProp.setTexture(TEX.sawFrozen);
         } else {
-          this.targetProp.setAlpha(0.2).setScale(0.6);
+          this.targetProp.setVisible(false);
+          this.add
+            .particles(800, 330, TEX.fxShard, { speed: { min: 80, max: 300 }, gravityY: 600, lifespan: 800, scale: { start: 2, end: 0 }, tint: [0x3a2030, 0xff7a2f], emitting: false })
+            .explode(24);
         }
 
         this.promptLabel
-          .setText(`${cfg.name} Joined the Party!`)
+          .setText(`${cfg.name} joins the fight!`)
           .setColor(UI_COLORS.successHex);
 
         this.time.delayedCall(750, () => this.completeUnlock());
